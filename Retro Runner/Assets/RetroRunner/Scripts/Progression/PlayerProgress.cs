@@ -14,11 +14,11 @@ namespace RetroRunner.Progression
     }
 
     /// <summary>
-    /// Regras da progressão: carteira, carros e cores comprados, carro e cor em uso.
-    /// C# puro, sem Unity; quem grava em disco é <see cref="SaveStore"/>.
+    /// Regras da progressão: carteira, carros, cores e itens comprados, o que está em uso,
+    /// horário e cenário. C# puro, sem Unity; quem grava em disco é <see cref="SaveStore"/>.
     ///
-    /// <see cref="Changed"/> avisa mudanças de escolha (carro, cor, compra, idioma), não os
-    /// pontos que entram a cada quadro; a carteira é lida direto por quem mostra.
+    /// <see cref="Changed"/> avisa mudanças de escolha (carro, cor, item, compra, horário,
+    /// idioma), não os pontos que entram a cada quadro; a carteira é lida direto por quem mostra.
     /// </summary>
     public sealed class PlayerProgress
     {
@@ -29,7 +29,7 @@ namespace RetroRunner.Progression
             this.data = Sanitize(data ?? new SaveData());
         }
 
-        /// <summary>Carro escolhido, comprado, cor aplicada, idioma ou tutorial concluído.</summary>
+        /// <summary>Carro, cor ou item escolhido ou comprado, horário, idioma ou tutorial concluído.</summary>
         public event Action Changed;
 
         /// <summary>Há algo que ainda não foi salvo.</summary>
@@ -54,6 +54,12 @@ namespace RetroRunner.Progression
         public CarDefinition SelectedCar => CarCatalog.FindCar(data.selectedCarId);
 
         public PaintDefinition SelectedPaint => PaintFor(SelectedCar);
+
+        public TimeOfDayMode TimeOfDay => TimeOfDayModes.Parse(data.timeOfDay);
+
+        /// <summary>Cenário em uso (vale para todos os carros).</summary>
+        public ItemDefinition SelectedScenery
+            => ItemCatalog.Find(ItemSlot.Scenery, data.sceneryId) ?? ItemCatalog.DefaultFor(ItemSlot.Scenery);
 
         public void MarkSaved() => IsDirty = false;
 
@@ -83,6 +89,44 @@ namespace RetroRunner.Progression
             }
             return CarCatalog.FindPaint(car.DefaultPaintId);
         }
+
+        /// <summary>Os itens padrão são sempre liberados; os outros precisam ser comprados.</summary>
+        public bool OwnsItem(ItemDefinition item) => item != null && (item.IsDefault || data.ownedItems.Contains(item.Key));
+
+        /// <summary>Peça que o carro usa na vaga (a escolhida para ele ou a padrão). Para o cenário, o cenário em uso.</summary>
+        public ItemDefinition ItemFor(CarDefinition car, ItemSlot slot)
+        {
+            if (slot == ItemSlot.Scenery)
+                return SelectedScenery;
+
+            if (car != null)
+            {
+                foreach (var choice in data.itemChoices)
+                {
+                    if (choice.carId != car.Id)
+                        continue;
+                    var item = ItemCatalog.Find(choice.itemKey);
+                    if (item != null && item.Slot == slot)
+                        return item;
+                }
+            }
+            return ItemCatalog.DefaultFor(slot);
+        }
+
+        /// <summary>Como o carro está montado: cor e peças escolhidas para ele.</summary>
+        public CarLoadout LoadoutFor(CarDefinition car)
+        {
+            if (car == null)
+                return null;
+
+            var loadout = new CarLoadout { Paint = PaintFor(car) };
+            foreach (var slot in ItemCatalog.CarSlots)
+                loadout[slot] = ItemFor(car, slot);
+            return loadout;
+        }
+
+        /// <summary>Em uso agora: no carro atual (peças) ou no jogo (cenário).</summary>
+        public bool IsInUse(ItemDefinition item) => item != null && ItemFor(SelectedCar, item.Slot) == item;
 
         /// <summary>Tutorial: ganha um dos carros iniciais. Só funciona uma vez.</summary>
         public bool ChooseFirstCar(string carId)
@@ -161,6 +205,51 @@ namespace RetroRunner.Progression
             return true;
         }
 
+        /// <summary>
+        /// Compra um item e já o usa: peças vão para o carro em uso, cenários passam a valer
+        /// para o jogo todo.
+        /// </summary>
+        public PurchaseResult BuyItem(string key)
+        {
+            var item = ItemCatalog.Find(key);
+            if (item == null || SelectedCar == null)
+                return PurchaseResult.NotAllowed;
+            if (OwnsItem(item))
+                return PurchaseResult.AlreadyOwned;
+            if (!CanAfford(item.Price))
+                return PurchaseResult.NotEnoughPoints;
+
+            data.wallet -= item.Price;
+            data.ownedItems.Add(item.Key);
+            Use(item);
+            NotifyChanged();
+            return PurchaseResult.Purchased;
+        }
+
+        /// <summary>Usa um item já liberado (no carro em uso, ou o cenário).</summary>
+        public bool ApplyItem(string key)
+        {
+            var item = ItemCatalog.Find(key);
+            if (item == null || SelectedCar == null || !OwnsItem(item))
+                return false;
+            if (IsInUse(item))
+                return true;
+
+            Use(item);
+            NotifyChanged();
+            return true;
+        }
+
+        public void SetTimeOfDay(TimeOfDayMode mode)
+        {
+            string id = TimeOfDayModes.ToId(mode);
+            if (data.timeOfDay == id)
+                return;
+
+            data.timeOfDay = id;
+            NotifyChanged();
+        }
+
         /// <param name="language">Código do idioma, ou vazio para seguir o sistema.</param>
         public void SetLanguage(string language)
         {
@@ -210,7 +299,8 @@ namespace RetroRunner.Progression
 
         /// <summary>
         /// Corrige um save vindo do disco: listas nulas, ids que não existem mais, números
-        /// inválidos, carro selecionado que não foi comprado.
+        /// inválidos, carro, peça ou cenário em uso que não foi comprado. Também atualiza
+        /// saves de versões antigas (os campos que faltam ficam com o padrão).
         /// </summary>
         public static SaveData Sanitize(SaveData data)
         {
@@ -256,6 +346,36 @@ namespace RetroRunner.Progression
             }
             data.paintChoices = choices;
 
+            data.ownedItems = Distinct(data.ownedItems, key =>
+            {
+                var item = ItemCatalog.Find(key);
+                return item != null && !item.IsDefault;
+            });
+
+            var itemChoices = new List<ItemChoice>();
+            if (data.itemChoices != null)
+            {
+                foreach (var choice in data.itemChoices)
+                {
+                    var car = choice != null ? CarCatalog.FindCar(choice.carId) : null;
+                    var item = choice != null ? ItemCatalog.Find(choice.itemKey) : null;
+                    if (car == null || item == null || !item.IsCarPart || item.IsDefault)
+                        continue;
+                    if (!data.ownedItems.Contains(item.Key))
+                        continue;
+                    if (itemChoices.Exists(c => c.carId == car.Id && ItemCatalog.Find(c.itemKey).Slot == item.Slot))
+                        continue;
+                    itemChoices.Add(new ItemChoice { carId = car.Id, itemKey = item.Key });
+                }
+            }
+            data.itemChoices = itemChoices;
+
+            data.timeOfDay = TimeOfDayModes.ToId(TimeOfDayModes.Parse(data.timeOfDay));
+
+            var scenery = ItemCatalog.Find(ItemSlot.Scenery, data.sceneryId);
+            bool sceneryOk = scenery != null && (scenery.IsDefault || data.ownedItems.Contains(scenery.Key));
+            data.sceneryId = sceneryOk ? scenery.Id : ItemCatalog.DefaultFor(ItemSlot.Scenery).Id;
+
             return data;
         }
 
@@ -270,6 +390,20 @@ namespace RetroRunner.Progression
                 }
             }
             data.paintChoices.Add(new PaintChoice { carId = carId, paintId = paintId });
+        }
+
+        void Use(ItemDefinition item)
+        {
+            if (item.Slot == ItemSlot.Scenery)
+            {
+                data.sceneryId = item.Id;
+                return;
+            }
+
+            string carId = SelectedCar.Id;
+            data.itemChoices.RemoveAll(c => c.carId == carId && ItemCatalog.Find(c.itemKey)?.Slot == item.Slot);
+            if (!item.IsDefault)
+                data.itemChoices.Add(new ItemChoice { carId = carId, itemKey = item.Key });
         }
 
         void NotifyChanged()

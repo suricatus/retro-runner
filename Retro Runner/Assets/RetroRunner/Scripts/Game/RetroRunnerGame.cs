@@ -13,8 +13,8 @@ using UnityEngine.InputSystem.UI;
 namespace RetroRunner.Game
 {
     /// <summary>
-    /// Liga tudo: teclas → ritmo → velocidade → pontos na carteira; estrada, carro, câmera,
-    /// interface e save.
+    /// Liga tudo: teclas → ritmo → velocidade → pontos na carteira; estrada, cenário, horário,
+    /// carro, câmera, interface e save.
     ///
     /// Teclas (com a janela do jogo em foco):
     ///   Esc  fecha o menu
@@ -29,6 +29,9 @@ namespace RetroRunner.Game
         const double FullEffectsSpeedKmh = 300;
 
         const float AutosaveIntervalSeconds = 30f;
+
+        /// <summary>De quanto em quanto tempo o horário automático relê o relógio.</summary>
+        const float ClockReadIntervalSeconds = 10f;
         const double DebugPointsGift = 10_000;
 
         readonly StringBuilder debug = new StringBuilder(512);
@@ -46,20 +49,29 @@ namespace RetroRunner.Game
         SpeedStreaks streaks;
         CarView carView;
         ChaseCamera chaseCamera;
+        WorldEnvironment environment;
         GameUI ui;
+
+        // Visual do horário mostrado agora; vai até o alvo aos poucos (troca suave).
+        readonly TimeLook look = new TimeLook();
+        readonly TimeLook targetLook = new TimeLook();
+        double localHour;
+        float nextClockRead;
 
         /// <summary>Carro mostrado no tutorial, antes da escolha (o último com o mouse em cima).</summary>
         CarDefinition tutorialCar;
 
-        /// <summary>Carro e cor que o menu está mostrando (nulo = o carro em uso).</summary>
-        CarDefinition previewCar;
-        PaintDefinition previewPaint;
+        /// <summary>O que o menu está mostrando (nulo = o que está em uso).</summary>
+        MenuPreview menuPreview;
 
         public SpeedModel Model => model;
         public TypingRateMeter Meter => meter;
         public PlayerProgress Progress => progress;
         public GameUI UI => ui;
         public CarView CarView => carView;
+        public EndlessRoad Road => road;
+        public ChaseCamera ChaseCamera => chaseCamera;
+        public TimeLook Look => look;
         public SaveStore Store => store;
         public bool HasGlobalCapture => keystrokes != null && keystrokes.IsGlobal;
 
@@ -77,10 +89,14 @@ namespace RetroRunner.Game
             tutorialCar = CarCatalog.Starters[0];
             model = new SpeedModel(DrivenCar.Stats);
 
-            var palette = WorldPalette.Dusk;
-            SetupEnvironment(palette);
-            BuildWorld(palette);
+            SetupEnvironment();
+            BuildWorld();
             BuildUI();
+
+            // Começa já no horário certo, sem transição.
+            ReadClock();
+            DayCycle.Evaluate(progress.TimeOfDay, localHour, look);
+            UpdateWorldLook(0f);
 
             progress.Changed += OnProgressChanged;
         }
@@ -112,7 +128,9 @@ namespace RetroRunner.Game
             streaks.Animate(speed01, boosting, meters);
             carView.Animate(speed01, boosting, dt);
             chaseCamera.CoveredLeft01 = ui.MenuCoverage01;
+            chaseCamera.View = menuPreview != null ? menuPreview.view : CameraView.Drive;
             chaseCamera.Animate(speed01, boosting, dt);
+            UpdateWorldLook(dt);
 
             ui.Menu.Tick();
             ui.Hud.Show(new HudView.Data
@@ -196,6 +214,7 @@ namespace RetroRunner.Game
             }
 
             UpdateCarView();
+            UpdateScenery();
 
             // Compras e trocas são salvas na hora.
             SaveNow();
@@ -245,30 +264,62 @@ namespace RetroRunner.Game
 
         void OnFirstCarChosen(CarDefinition car) => progress.ChooseFirstCar(car.Id);
 
-        void OnMenuPreview(CarDefinition car, PaintDefinition paint)
+        void OnMenuPreview(MenuPreview preview)
         {
-            previewCar = car;
-            previewPaint = paint;
+            menuPreview = preview;
             UpdateCarView();
+            UpdateScenery();
         }
 
         void UpdateCarView()
         {
             CarDefinition car;
-            PaintDefinition paint;
-            if (previewCar != null)
+            CarLoadout loadout;
+            if (menuPreview != null && menuPreview.car != null)
             {
-                car = previewCar;
-                paint = previewPaint;
+                car = menuPreview.car;
+                loadout = menuPreview.loadout;
             }
             else
             {
                 car = DrivenCar;
-                paint = progress.SelectedCar != null ? progress.PaintFor(car) : null;
+                loadout = progress.SelectedCar != null ? progress.LoadoutFor(car) : CarLoadout.Stock(car);
             }
 
-            paint ??= CarCatalog.FindPaint(car.DefaultPaintId);
-            carView.Show(car, PaintColor.Of(paint));
+            carView.Show(car, loadout);
+        }
+
+        // ---------- Mundo ----------
+
+        /// <summary>Remonta a estrada se o cenário (em uso ou mostrado no menu) mudou.</summary>
+        void UpdateScenery()
+        {
+            var scenery = menuPreview?.scenery ?? progress.SelectedScenery;
+            if (road.Style != null && road.Style.Id == scenery.Id)
+                return;
+
+            road.Build(SceneryStyle.Create(scenery.Id), System.Environment.TickCount);
+        }
+
+        /// <summary>Leva céu, luz, névoa e luzes da cidade e do carro em direção ao horário escolhido.</summary>
+        void UpdateWorldLook(float dt)
+        {
+            if (Time.unscaledTime >= nextClockRead)
+                ReadClock();
+
+            var mode = menuPreview?.timeOfDay ?? progress.TimeOfDay;
+            DayCycle.Evaluate(mode, localHour, targetLook);
+            TimeLook.Blend(look, targetLook, 1f - Mathf.Exp(-2.5f * dt), look);
+
+            environment.Apply(look, road.Style.Sky, chaseCamera.LookBack01);
+            road.SetLights01(look.lights);
+            carView.SetLights01(look.lights);
+        }
+
+        void ReadClock()
+        {
+            localHour = System.DateTime.Now.TimeOfDay.TotalHours;
+            nextClockRead = Time.unscaledTime + ClockReadIntervalSeconds;
         }
 
         // ---------- Teclas e depuração ----------
@@ -306,6 +357,8 @@ namespace RetroRunner.Game
             debug.Append("Total: ").Append(Loc.Number(progress.LifetimePoints)).Append(" pts, ")
                 .Append(progress.LifetimeKm.ToString("0.0")).Append(" km, recorde ")
                 .Append(progress.BestSpeedKmh.ToString("0")).Append(" km/h   save: ").Append(saveSource).Append('\n');
+            debug.Append("Mundo: ").Append(road.Style.Id).Append(", horário ").Append(TimeOfDayModes.ToId(menuPreview?.timeOfDay ?? progress.TimeOfDay))
+                .Append(" (relógio ").Append(localHour.ToString("0.0")).Append(" h, luzes ").Append((look.lights * 100).ToString("0")).Append("%)\n");
             debug.Append("Captura: ").Append(keystrokes.IsGlobal ? "global (qualquer programa)" : "só com o jogo em foco");
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             if (keystrokes.IsGlobal)
@@ -332,7 +385,7 @@ namespace RetroRunner.Game
             return focused;
         }
 
-        void SetupEnvironment(WorldPalette palette)
+        void SetupEnvironment()
         {
             var cam = Camera.main;
             if (cam == null)
@@ -341,52 +394,22 @@ namespace RetroRunner.Game
                 cam.tag = "MainCamera";
             }
 
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = palette.sky;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 400f;
             if (!cam.TryGetComponent(out chaseCamera))
                 chaseCamera = cam.gameObject.AddComponent<ChaseCamera>();
 
-            RenderSettings.skybox = null;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = palette.ambient;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = palette.sky;
-            RenderSettings.fogStartDistance = palette.fogStart;
-            RenderSettings.fogEndDistance = palette.fogEnd;
-
-            Light sun = null;
-            foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
-            {
-                if (light.type == LightType.Directional)
-                {
-                    sun = light;
-                    break;
-                }
-            }
-
-            if (sun == null)
-            {
-                sun = new GameObject("Sun").AddComponent<Light>();
-                sun.type = LightType.Directional;
-            }
-
-            // Sol baixo, vindo de trás e da esquerda: ilumina a traseira do carro.
-            sun.transform.rotation = Quaternion.Euler(22f, 35f, 0f);
-            sun.color = palette.sun;
-            sun.intensity = palette.sunIntensity;
-            sun.shadows = LightShadows.Soft;
+            environment = new GameObject("Environment").AddComponent<WorldEnvironment>();
+            environment.Setup(cam);
         }
 
-        void BuildWorld(WorldPalette palette)
+        void BuildWorld()
         {
             var worldRoot = new GameObject("World").transform;
 
             road = new GameObject("Road").AddComponent<EndlessRoad>();
             road.transform.SetParent(worldRoot, false);
-            road.Build(palette);
+            road.Build(SceneryStyle.Create(progress.SelectedScenery.Id));
 
             streaks = new GameObject("SpeedStreaks").AddComponent<SpeedStreaks>();
             streaks.transform.SetParent(worldRoot, false);

@@ -16,6 +16,9 @@ namespace RetroRunner.UI
         public const string Wallet = "menu.wallet";
         public const string TabCars = "menu.tab.cars";
         public const string TabPaints = "menu.tab.paints";
+        public const string TabLights = "menu.tab.lights";
+        public const string TabParts = "menu.tab.parts";
+        public const string TabWorld = "menu.tab.world";
         public const string Price = "menu.price";
         public const string InUse = "menu.inUse";
         public const string Owned = "menu.owned";
@@ -27,6 +30,12 @@ namespace RetroRunner.UI
         public const string Tier = "menu.tier";
         public const string PointsPerKm = "menu.pointsPerKm";
         public const string CarInUse = "menu.carInUse";
+        public const string Free = "menu.free";
+        public const string NoteCosmetic = "menu.note.cosmetic";
+        public const string NoteWorld = "menu.note.world";
+        public const string NoteTimeAuto = "menu.note.timeAuto";
+        public const string NoteTimeFree = "menu.note.timeFree";
+        public const string SectionTime = "slot.time";
 
         public const string StatAcceleration = "stat.acceleration";
         public const string StatTopSpeed = "stat.topSpeed";

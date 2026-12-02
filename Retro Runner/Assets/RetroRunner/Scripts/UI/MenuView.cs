@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RetroRunner.Driving;
 using RetroRunner.Localization;
 using RetroRunner.Progression;
 using RetroRunner.World;
@@ -9,30 +10,29 @@ using UnityEngine.UIElements;
 namespace RetroRunner.UI
 {
     /// <summary>
-    /// Painel de personalização à esquerda, aberto pelo botão de menu. Abas Carros e Cores
-    /// numa grade de 3 colunas; embaixo, os detalhes do item escolhido e o botão de ação.
+    /// O que o menu quer mostrar na tela enquanto está aberto: carro montado, horário,
+    /// cenário e ângulo da câmera. Pode ser algo ainda não comprado (só para ver).
+    /// </summary>
+    public sealed class MenuPreview
+    {
+        public CarDefinition car;
+        public CarLoadout loadout;
+        public TimeOfDayMode timeOfDay;
+        public ItemDefinition scenery;
+        public CameraView view;
+    }
+
+    /// <summary>
+    /// Painel de personalização à esquerda, aberto pelo botão de menu. Abas numa grade de 3
+    /// colunas, como no rascunho: Carros, Luz, Cores / Acessórios, Mundo. Cada aba é uma
+    /// página (<see cref="MenuPage"/>) com cartões; embaixo ficam os detalhes do item escolhido
+    /// e o botão de ação.
     ///
-    /// Clicar num cartão mostra o item no carro da tela (<see cref="PreviewChanged"/>) sem
-    /// comprar nada. Comprar pede um segundo clique para confirmar.
+    /// Clicar num cartão mostra o item na tela (<see cref="PreviewChanged"/>) sem comprar
+    /// nada. Comprar pede um segundo clique para confirmar.
     /// </summary>
     public sealed class MenuView : IDisposable
     {
-        enum Tab
-        {
-            Cars,
-            Paints,
-        }
-
-        sealed class Card
-        {
-            public string id;
-            public VisualElement root;
-            public CarSwatch swatch;
-            public VisualElement dot;
-            public Label name;
-            public Label status;
-        }
-
         static readonly string[] StatusClasses = { "status--inuse", "status--owned", "status--price" };
 
         readonly PlayerProgress progress;
@@ -40,23 +40,17 @@ namespace RetroRunner.UI
         readonly Label walletCaption;
         readonly Label walletValue;
         readonly Button languageButton;
-        readonly Button carsTab;
-        readonly Button paintsTab;
         readonly ScrollView scroll;
-        readonly VisualElement carGrid;
-        readonly VisualElement paintGrid;
         readonly Label detailsTitle;
         readonly Label detailsSub;
         readonly Label detailsNote;
         readonly StatBars detailsStats;
         readonly Button actionButton;
 
-        readonly List<Card> carCards = new List<Card>();
-        readonly List<Card> paintCards = new List<Card>();
+        readonly List<MenuPage> pages = new List<MenuPage>();
+        readonly List<Button> tabButtons = new List<Button>();
 
-        Tab tab = Tab.Cars;
-        string selectedCarId;
-        string selectedPaintId;
+        MenuPage page;
         bool confirming;
         Action action;
         long shownWallet = -1;
@@ -74,8 +68,6 @@ namespace RetroRunner.UI
             languageButton = UiFactory.Button(header, () => progress.SetLanguage(Loc.NextLanguage()), "btn-small");
 
             var tabs = UiFactory.Element(Root, "tabs");
-            carsTab = UiFactory.Button(tabs, () => SetTab(Tab.Cars), "tab");
-            paintsTab = UiFactory.Button(tabs, () => SetTab(Tab.Paints), "tab");
 
             scroll = new ScrollView(ScrollViewMode.Vertical)
             {
@@ -84,13 +76,18 @@ namespace RetroRunner.UI
             };
             scroll.AddToClassList("grid-scroll");
             Root.Add(scroll);
-            carGrid = UiFactory.Element(scroll, "grid");
-            paintGrid = UiFactory.Element(scroll, "grid");
 
-            foreach (var car in CarCatalog.Cars)
-                carCards.Add(CreateCarCard(car));
-            foreach (var paint in CarCatalog.Paints)
-                paintCards.Add(CreatePaintCard(paint));
+            pages.Add(new CarsPage(this, progress, scroll));
+            pages.Add(new ItemsPage(this, progress, scroll, UiText.TabLights, ItemCatalog.LightSlots));
+            pages.Add(new PaintsPage(this, progress, scroll));
+            pages.Add(new ItemsPage(this, progress, scroll, UiText.TabParts, ItemCatalog.PartSlots));
+            pages.Add(new WorldPage(this, progress, scroll));
+            foreach (var p in pages)
+            {
+                var target = p;
+                tabButtons.Add(UiFactory.Button(tabs, () => SetPage(target), "tab"));
+            }
+            page = pages[0];
 
             var details = UiFactory.Element(Root, "details");
             var info = UiFactory.Element(details);
@@ -112,11 +109,8 @@ namespace RetroRunner.UI
         /// <summary>Abriu ou fechou.</summary>
         public event Action<bool> OpenChanged;
 
-        /// <summary>
-        /// Carro e cor a mostrar enquanto o menu está aberto. (null, null) = voltar a mostrar
-        /// o carro em uso.
-        /// </summary>
-        public event Action<CarDefinition, PaintDefinition> PreviewChanged;
+        /// <summary>O que mostrar com o menu aberto. Nulo = voltar ao que está em uso.</summary>
+        public event Action<MenuPreview> PreviewChanged;
 
         public void Toggle()
         {
@@ -131,8 +125,7 @@ namespace RetroRunner.UI
             if (IsOpen || progress.SelectedCar == null)
                 return;
 
-            selectedCarId = progress.SelectedCar.Id;
-            selectedPaintId = progress.SelectedPaint?.Id;
+            page.ResetSelection();
             confirming = false;
             UiFactory.SetVisible(Root, true);
             Refresh();
@@ -147,7 +140,7 @@ namespace RetroRunner.UI
 
             confirming = false;
             UiFactory.SetVisible(Root, false);
-            PreviewChanged?.Invoke(null, null);
+            PreviewChanged?.Invoke(null);
             OpenChanged?.Invoke(false);
         }
 
@@ -162,12 +155,11 @@ namespace RetroRunner.UI
         {
             walletCaption.text = Loc.Get(UiText.Wallet);
             languageButton.text = Loc.Get(UiText.LanguageShort);
-            carsTab.text = Loc.Get(UiText.TabCars);
-            paintsTab.text = Loc.Get(UiText.TabPaints);
-            for (int i = 0; i < carCards.Count; i++)
-                carCards[i].name.text = Loc.Get(CarCatalog.Cars[i].NameKey);
-            for (int i = 0; i < paintCards.Count; i++)
-                paintCards[i].name.text = Loc.Get(CarCatalog.Paints[i].NameKey);
+            for (int i = 0; i < pages.Count; i++)
+            {
+                tabButtons[i].text = Loc.Get(pages[i].TabKey);
+                pages[i].Localize();
+            }
             detailsStats.Localize();
             shownWallet = -1;
             Refresh();
@@ -175,150 +167,117 @@ namespace RetroRunner.UI
 
         public void Dispose() => progress.Changed -= OnProgressChanged;
 
+        // ---------- Para as páginas ----------
+
+        /// <summary>A página mudou a seleção: volta o botão ao normal, atualiza e mostra.</summary>
+        internal void SelectionChanged()
+        {
+            confirming = false;
+            Refresh();
+            RaisePreview();
+        }
+
+        internal MenuCard CreateCard(VisualElement grid, VisualElement picture, Action onClick)
+        {
+            var card = new MenuCard { root = UiFactory.Element(grid, "card") };
+            card.root.Add(picture);
+            card.name = UiFactory.Label(card.root, "", "card-name");
+            card.status = UiFactory.Label(card.root, "", "card-status");
+            card.root.RegisterCallback<ClickEvent>(_ => onClick());
+            return card;
+        }
+
+        internal Label CreateSection(VisualElement grid) => UiFactory.Label(grid, "", "grid-section");
+
+        internal void SetStatus(MenuCard card, string text, string styleClass, bool locked, bool selected)
+        {
+            UiFactory.SetText(card.status, text);
+            foreach (var name in StatusClasses)
+                card.status.EnableInClassList(name, name == styleClass);
+            card.root.EnableInClassList("card--locked", locked);
+            card.root.EnableInClassList("card--selected", selected);
+        }
+
+        /// <summary>Status padrão de um item à venda: em uso, liberado ou o preço.</summary>
+        internal void SetShopStatus(MenuCard card, bool inUse, bool unlocked, string unlockedText, long price, bool selected)
+        {
+            if (inUse)
+                SetStatus(card, Loc.Get(UiText.InUse), "status--inuse", false, selected);
+            else if (unlocked)
+                SetStatus(card, unlockedText, "status--owned", false, selected);
+            else
+                SetStatus(card, Loc.Format(UiText.Price, Loc.Number(price)), "status--price", !progress.CanAfford(price), selected);
+        }
+
+        /// <param name="stats">Atributos do carro (só na aba Carros); nulo esconde as barras.</param>
+        internal void ShowDetails(string title, string sub, string note, CarStats stats = null)
+        {
+            detailsTitle.text = title;
+            detailsSub.text = sub;
+            detailsNote.text = note ?? "";
+            if (stats != null)
+                detailsStats.Set(stats);
+            UiFactory.SetVisible(detailsStats, stats != null);
+        }
+
+        /// <summary>Botão de ação padrão: em uso (desativado), usar ou comprar.</summary>
+        internal void SetShopAction(bool inUse, bool unlocked, Action use, long price, Func<PurchaseResult> buy)
+        {
+            if (inUse)
+                SetAction(Loc.Get(UiText.InUse), null, null);
+            else if (unlocked)
+                SetAction(Loc.Get(UiText.Use), "btn-use", use);
+            else
+                SetPurchaseAction(price, buy);
+        }
+
+        // ---------- Interno ----------
+
         void OnProgressChanged()
         {
             confirming = false;
             if (!IsOpen)
                 return;
 
-            // Depois de comprar ou trocar, o item escolhido continua o mesmo, agora "em uso".
-            if (tab == Tab.Paints && progress.SelectedPaint != null && selectedPaintId == null)
-                selectedPaintId = progress.SelectedPaint.Id;
             Refresh();
             RaisePreview();
         }
 
-        void SetTab(Tab newTab)
+        void SetPage(MenuPage newPage)
         {
-            if (tab == newTab)
+            if (page == newPage)
                 return;
 
-            tab = newTab;
+            page = newPage;
+            page.ResetSelection();
             confirming = false;
-            if (tab == Tab.Paints)
-                selectedPaintId = progress.SelectedPaint?.Id;
-            else
-                selectedCarId = progress.SelectedCar?.Id;
             scroll.scrollOffset = Vector2.zero;
-            Refresh();
-            RaisePreview();
-        }
-
-        void Select(string id)
-        {
-            if (tab == Tab.Cars)
-                selectedCarId = id;
-            else
-                selectedPaintId = id;
-            confirming = false;
             Refresh();
             RaisePreview();
         }
 
         void RaisePreview()
         {
-            if (!IsOpen)
-                return;
-
-            if (tab == Tab.Cars)
-            {
-                var car = CarCatalog.FindCar(selectedCarId) ?? progress.SelectedCar;
-                var paint = progress.OwnsCar(car.Id) ? progress.PaintFor(car) : CarCatalog.FindPaint(car.DefaultPaintId);
-                PreviewChanged?.Invoke(car, paint);
-            }
-            else
-            {
-                var car = progress.SelectedCar;
-                PreviewChanged?.Invoke(car, CarCatalog.FindPaint(selectedPaintId) ?? progress.PaintFor(car));
-            }
+            if (IsOpen)
+                PreviewChanged?.Invoke(page.BuildPreview());
         }
 
         void Refresh()
         {
-            var currentCar = progress.SelectedCar;
-            if (currentCar == null)
+            if (progress.SelectedCar == null)
                 return;
 
             shownWallet = progress.WalletPoints;
             walletValue.text = Loc.Number(shownWallet) + " " + Loc.Get(UiText.Points);
 
-            bool carsTabActive = tab == Tab.Cars;
-            carsTab.EnableInClassList("tab--active", carsTabActive);
-            paintsTab.EnableInClassList("tab--active", !carsTabActive);
-            UiFactory.SetVisible(carGrid, carsTabActive);
-            UiFactory.SetVisible(paintGrid, !carsTabActive);
-
-            if (carsTabActive)
-                RefreshCars(currentCar);
-            else
-                RefreshPaints(currentCar);
-        }
-
-        void RefreshCars(CarDefinition currentCar)
-        {
-            foreach (var card in carCards)
+            for (int i = 0; i < pages.Count; i++)
             {
-                var car = CarCatalog.FindCar(card.id);
-                bool owned = progress.OwnsCar(car.Id);
-                var paint = owned ? progress.PaintFor(car) : CarCatalog.FindPaint(car.DefaultPaintId);
-                card.swatch.Set(car.Visual, PaintColor.Of(paint));
-
-                if (car == currentCar)
-                    SetStatus(card, Loc.Get(UiText.InUse), "status--inuse", locked: false);
-                else if (owned)
-                    SetStatus(card, Loc.Get(UiText.Owned), "status--owned", locked: false);
-                else
-                    SetStatus(card, Loc.Format(UiText.Price, Loc.Number(car.Price)), "status--price", !progress.CanAfford(car.Price));
-
-                card.root.EnableInClassList("card--selected", card.id == selectedCarId);
+                bool active = pages[i] == page;
+                tabButtons[i].EnableInClassList("tab--active", active);
+                UiFactory.SetVisible(pages[i].Grid, active);
             }
 
-            var selected = CarCatalog.FindCar(selectedCarId) ?? currentCar;
-            var stats = selected.Stats;
-            detailsTitle.text = Loc.Get(selected.NameKey);
-            detailsSub.text = Loc.Get(selected.ArchetypeKey) + " · " + Loc.Format(UiText.Tier, selected.Tier);
-            detailsNote.text = Loc.Format(UiText.PointsPerKm, Loc.Number(stats.pointsPerKm));
-            detailsStats.Set(stats);
-            UiFactory.SetVisible(detailsStats, true);
-
-            if (selected == currentCar)
-                SetAction(Loc.Get(UiText.InUse), null, null);
-            else if (progress.OwnsCar(selected.Id))
-                SetAction(Loc.Get(UiText.Use), "btn-use", () => progress.SelectCar(selected.Id));
-            else
-                SetPurchaseAction(selected.Price, () => progress.BuyCar(selected.Id));
-        }
-
-        void RefreshPaints(CarDefinition currentCar)
-        {
-            var currentPaint = progress.PaintFor(currentCar);
-            foreach (var card in paintCards)
-            {
-                var paint = CarCatalog.FindPaint(card.id);
-                if (paint == currentPaint)
-                    SetStatus(card, Loc.Get(UiText.InUse), "status--inuse", locked: false);
-                else if (paint.Id == currentCar.DefaultPaintId)
-                    SetStatus(card, Loc.Get(UiText.Factory), "status--owned", locked: false);
-                else if (progress.OwnsPaint(paint.Id))
-                    SetStatus(card, Loc.Get(UiText.Owned), "status--owned", locked: false);
-                else
-                    SetStatus(card, Loc.Format(UiText.Price, Loc.Number(paint.Price)), "status--price", !progress.CanAfford(paint.Price));
-
-                card.root.EnableInClassList("card--selected", card.id == selectedPaintId);
-            }
-
-            var selected = CarCatalog.FindPaint(selectedPaintId) ?? currentPaint;
-            detailsTitle.text = Loc.Get(selected.NameKey);
-            detailsSub.text = Loc.Format(UiText.CarInUse, Loc.Get(currentCar.NameKey));
-            detailsNote.text = "";
-            UiFactory.SetVisible(detailsStats, false);
-
-            if (selected == currentPaint)
-                SetAction(Loc.Get(UiText.InUse), null, null);
-            else if (progress.CanUsePaint(currentCar, selected))
-                SetAction(Loc.Get(UiText.Use), "btn-use", () => progress.ApplyPaint(selected.Id));
-            else
-                SetPurchaseAction(selected.Price, () => progress.BuyPaint(selected.Id));
+            page.Refresh();
         }
 
         void SetPurchaseAction(long price, Func<PurchaseResult> buy)
@@ -357,41 +316,13 @@ namespace RetroRunner.UI
             actionButton.SetEnabled(onClick != null);
             action = onClick;
         }
+    }
 
-        static void SetStatus(Card card, string text, string styleClass, bool locked)
-        {
-            UiFactory.SetText(card.status, text);
-            foreach (var name in StatusClasses)
-                card.status.EnableInClassList(name, name == styleClass);
-            card.root.EnableInClassList("card--locked", locked);
-        }
-
-        Card CreateCarCard(CarDefinition car)
-        {
-            var card = CreateCard(carGrid, car.Id);
-            card.swatch = new CarSwatch();
-            card.swatch.AddToClassList("card-swatch");
-            card.root.Insert(0, card.swatch);
-            return card;
-        }
-
-        Card CreatePaintCard(PaintDefinition paint)
-        {
-            var card = CreateCard(paintGrid, paint.Id);
-            card.dot = new VisualElement { pickingMode = PickingMode.Ignore };
-            card.dot.AddToClassList("paint-dot");
-            card.dot.style.backgroundColor = PaintColor.Of(paint);
-            card.root.Insert(0, card.dot);
-            return card;
-        }
-
-        Card CreateCard(VisualElement grid, string id)
-        {
-            var card = new Card { id = id, root = UiFactory.Element(grid, "card") };
-            card.name = UiFactory.Label(card.root, "", "card-name");
-            card.status = UiFactory.Label(card.root, "", "card-status");
-            card.root.RegisterCallback<ClickEvent>(_ => Select(id));
-            return card;
-        }
+    /// <summary>Um cartão da grade: desenho, nome e status.</summary>
+    sealed class MenuCard
+    {
+        public VisualElement root;
+        public Label name;
+        public Label status;
     }
 }

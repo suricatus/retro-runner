@@ -25,6 +25,14 @@ menu.missing,Faltam {0} pts,{0} pts to go
 menu.tier,Nível {0},Tier {0}
 menu.pointsPerKm,{0} pontos por km,{0} points per km
 menu.carInUse,Carro em uso: {0},Car in use: {0}
+menu.tab.lights,Luz,Lights
+menu.tab.parts,Acessórios,Parts
+menu.tab.world,Mundo,World
+menu.free,Grátis,Free
+menu.note.cosmetic,Só visual: não muda a velocidade.,Cosmetic only: doesn't change speed.
+menu.note.world,Vale para todos os carros.,Applies to every car.
+menu.note.timeAuto,Segue o relógio do computador.,Follows your computer's clock.
+menu.note.timeFree,Grátis: troque quando quiser.,Free: switch anytime.
 
 # Atributos
 stat.acceleration,Aceleração,Acceleration
@@ -70,3 +78,65 @@ paint.purple,Roxo,Purple
 paint.black,Preto,Black
 paint.pink,Rosa,Pink
 paint.gold,Dourado,Gold
+
+# Vagas (seções das abas Luz, Acessórios e Mundo)
+slot.underglow,Neon embaixo,Underglow
+slot.taillights,Lanternas,Taillights
+slot.spoiler,Aerofólio,Spoiler
+slot.headlights,Faróis,Headlights
+slot.wheels,Rodas,Wheels
+slot.grille,Grade,Grille
+slot.exhaust,Escapamento,Exhaust
+slot.scenery,Cenário,Scenery
+slot.time,Horário,Time of day
+
+# Itens: Luz
+item.underglow.none,Nenhum,None
+item.underglow.cyan,Ciano,Cyan
+item.underglow.pink,Rosa,Pink
+item.underglow.purple,Roxo,Purple
+item.underglow.green,Verde,Green
+item.underglow.red,Vermelho,Red
+item.underglow.white,Branco,White
+item.underglow.rainbow,Arco-íris,Rainbow
+item.taillights.red,Vermelho,Red
+item.taillights.amber,Âmbar,Amber
+item.taillights.pink,Rosa,Pink
+item.taillights.purple,Roxo,Purple
+item.taillights.cyan,Ciano,Cyan
+item.taillights.green,Verde,Green
+
+# Itens: Acessórios
+item.spoiler.stock,Original,Stock
+item.spoiler.ducktail,Rabo de pato,Ducktail
+item.spoiler.wing,Asa,Wing
+item.spoiler.gt,Asa GT,GT wing
+item.headlights.stock,Original,Stock
+item.headlights.round,Redondos,Round
+item.headlights.led,LED,LED
+item.headlights.xenon,Xenônio,Xenon
+item.headlights.popup,Escamoteáveis,Pop-up
+item.wheels.stock,Original,Stock
+item.wheels.whitewall,Faixa branca,Whitewall
+item.wheels.chrome,Cromadas,Chrome
+item.wheels.gold,Douradas,Gold
+item.wheels.neon,Neon,Neon
+item.grille.stock,Original,Stock
+item.grille.mesh,Colmeia,Mesh
+item.grille.chrome,Cromada,Chrome
+item.grille.neon,Neon,Neon
+item.exhaust.stock,Original,Stock
+item.exhaust.dual,Duplo,Dual
+item.exhaust.center,Central,Center
+item.exhaust.quad,Quádruplo,Quad
+
+# Itens: Mundo
+item.scenery.city,Cidade,City
+item.scenery.forest,Serra,Mountains
+item.scenery.coast,Litoral,Coast
+item.scenery.desert,Deserto,Desert
+item.scenery.neon,Grade neon,Neon grid
+time.auto,Automático,Automatic
+time.day,Dia,Day
+time.dusk,Entardecer,Dusk
+time.night,Noite,Night

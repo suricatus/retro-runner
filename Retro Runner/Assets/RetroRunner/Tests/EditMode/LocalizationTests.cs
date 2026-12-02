@@ -101,6 +101,10 @@ namespace RetroRunner.Tests
                 keys.AddRange(new[] { car.NameKey, car.ArchetypeKey, car.ArchetypeDescriptionKey });
             foreach (var paint in CarCatalog.Paints)
                 keys.Add(paint.NameKey);
+            foreach (var item in ItemCatalog.Items)
+                keys.AddRange(new[] { item.NameKey, ItemCatalog.SlotNameKey(item.Slot) });
+            foreach (var mode in TimeOfDayModes.All)
+                keys.Add(TimeOfDayModes.NameKey(mode));
 
             foreach (var key in keys)
                 Assert.IsTrue(table.HasKey(key), key);

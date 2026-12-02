@@ -5,48 +5,71 @@ namespace RetroRunner.World
 {
     /// <summary>
     /// Estrada infinita. O carro fica parado na origem e a estrada anda para trás; os trechos
-    /// que saem da tela voltam para o fim com prédios sorteados de novo. Assim as coordenadas
-    /// nunca crescem, mesmo depois de milhares de km (sem tremedeira de ponto flutuante).
+    /// que saem da tela voltam para o fim com a decoração sorteada de novo. Assim as
+    /// coordenadas nunca crescem, mesmo depois de milhares de km (sem tremedeira de ponto
+    /// flutuante).
+    ///
+    /// O que fica dos lados vem do cenário (<see cref="SceneryStyle"/>). Trocar de cenário
+    /// remonta os trechos no mesmo lugar.
     /// </summary>
     public sealed class EndlessRoad : MonoBehaviour
     {
         public const float SegmentLength = 24f;
-        public const int SegmentCount = 14;
-        const float RoadHalfWidth = 6f;
-        const float RecycleBehindZ = -SegmentLength * 2f;
-        const int BuildingsPerSide = 2;
-        const int WindowBandsPerBuilding = 3;
+        public const float RoadHalfWidth = 6f;
 
-        sealed class Building
-        {
-            public Transform body;
-            public Transform[] bands;
-            public float side; // -1 esquerda, +1 direita
-            public float slotZ;
-        }
+        /// <summary>Uns 290 m à frente e 96 m atrás (a câmera do menu às vezes olha para trás).</summary>
+        public const int SegmentCount = 16;
+
+        const float RecycleBehindZ = -SegmentLength * 4f;
+        const float LaneX = 2f;
+        const float EdgeX = RoadHalfWidth - 0.3f;
 
         sealed class Segment
         {
             public Transform root;
-            public readonly List<Building> buildings = new List<Building>();
+            public SegmentDecor decor;
         }
 
         readonly List<Segment> segments = new List<Segment>();
+        readonly NightGlow glow = new NightGlow();
         System.Random random;
-        WorldPalette palette;
+        SceneryStyle style;
+        float lights = 1f;
 
-        public void Build(WorldPalette worldPalette, int seed = 1234)
+        public SceneryStyle Style => style;
+
+        /// <summary>Monta (ou remonta) a estrada com o cenário dado, mantendo a posição dos trechos.</summary>
+        public void Build(SceneryStyle sceneryStyle, int seed = 1234)
         {
-            palette = worldPalette;
+            float phase = 0f;
+            if (segments.Count > 0)
+            {
+                float minZ = float.MaxValue;
+                foreach (var segment in segments)
+                    minZ = Mathf.Min(minZ, segment.root.localPosition.z);
+                phase = minZ - RecycleBehindZ;
+            }
+
+            Clear();
+            style = sceneryStyle;
             random = new System.Random(seed);
 
             for (int i = 0; i < SegmentCount; i++)
             {
                 var segment = CreateSegment(i);
-                segment.root.localPosition = new Vector3(0, 0, RecycleBehindZ + i * SegmentLength);
-                Randomize(segment);
+                segment.root.localPosition = new Vector3(0, 0, RecycleBehindZ + phase + i * SegmentLength);
+                segment.decor.Randomize(random);
                 segments.Add(segment);
             }
+
+            glow.SetLights01(lights);
+        }
+
+        /// <summary>Acende (1, noite) ou apaga (0, dia) postes, janelas e neon.</summary>
+        public void SetLights01(float value)
+        {
+            lights = value;
+            glow.SetLights01(value);
         }
 
         /// <summary>Move a estrada para trás pela distância percorrida neste quadro.</summary>
@@ -64,7 +87,7 @@ namespace RetroRunner.World
                 {
                     position.z += SegmentCount * SegmentLength;
                     segment.root.localPosition = position;
-                    Randomize(segment);
+                    segment.decor.Randomize(random);
                 }
                 else
                 {
@@ -73,98 +96,46 @@ namespace RetroRunner.World
             }
         }
 
+        void OnDestroy() => glow.Clear();
+
+        void Clear()
+        {
+            foreach (var segment in segments)
+            {
+                if (segment.root != null)
+                    Destroy(segment.root.gameObject);
+            }
+            segments.Clear();
+            glow.Clear();
+        }
+
         Segment CreateSegment(int index)
         {
-            var segment = new Segment { root = new GameObject($"Segment {index:00}").transform };
-            segment.root.SetParent(transform, false);
-            var root = segment.root;
-            float half = SegmentLength / 2f;
+            var root = new GameObject($"Segment {index:00}").transform;
+            root.SetParent(transform, false);
+            BuildRoad(root, style.Road);
+            return new Segment { root = root, decor = style.CreateDecor(root, glow) };
+        }
 
-            Placeholder.Box("Asphalt", root, new Vector3(0, -0.05f, half), new Vector3(RoadHalfWidth * 2, 0.1f, SegmentLength), Placeholder.Lit(palette.asphalt));
+        void BuildRoad(Transform root, RoadStyle road)
+        {
+            float half = SegmentLength / 2f;
+            Placeholder.Box("Asphalt", root, new Vector3(0, -0.05f, half), new Vector3(RoadHalfWidth * 2, 0.1f, SegmentLength), Placeholder.Lit(road.asphalt));
 
             // Faixas tracejadas entre as 3 pistas.
-            var marking = Placeholder.Glow(palette.laneMarking, 1.2f);
-            foreach (float x in new[] { -2f, 2f })
+            var lanes = glow.Get(road.lanes, 1.2f, road.paintDayLevel);
+            foreach (float x in new[] { -LaneX, LaneX })
             {
                 for (float z = 1.5f; z < SegmentLength; z += 6f)
-                    Placeholder.Box("Lane", root, new Vector3(x, 0.01f, z), new Vector3(0.15f, 0.02f, 3f), marking);
+                    Placeholder.Box("Lane", root, new Vector3(x, 0.01f, z), new Vector3(0.15f, 0.02f, 3f), lanes);
             }
 
-            var sidewalk = Placeholder.Lit(palette.sidewalk);
-            var post = Placeholder.Lit(palette.lampPost);
-            var lamp = Placeholder.Glow(palette.lampLight, 3f);
-            foreach (float side in new[] { -1f, 1f })
+            if (road.edges.a > 0f)
             {
-                Placeholder.Box("Sidewalk", root, new Vector3(side * (RoadHalfWidth + 1f), 0.1f, half), new Vector3(2f, 0.2f, SegmentLength), sidewalk);
-
-                float lampZ = side < 0 ? SegmentLength * 0.25f : SegmentLength * 0.75f;
-                Placeholder.Cylinder("LampPost", root, new Vector3(side * (RoadHalfWidth + 0.4f), 2.5f, lampZ), new Vector3(0.15f, 2.5f, 0.15f), post);
-                Placeholder.Box("LampLight", root, new Vector3(side * (RoadHalfWidth - 0.3f), 5f, lampZ), new Vector3(1.2f, 0.12f, 0.3f), lamp);
-
-                for (int slot = 0; slot < BuildingsPerSide; slot++)
-                {
-                    var building = new Building
-                    {
-                        side = side,
-                        slotZ = (slot + 0.5f) * SegmentLength / BuildingsPerSide,
-                        body = Placeholder.Box("Building", root, Vector3.zero, Vector3.one, Placeholder.Lit(palette.buildings[0])),
-                        bands = new Transform[WindowBandsPerBuilding],
-                    };
-                    for (int b = 0; b < WindowBandsPerBuilding; b++)
-                        building.bands[b] = Placeholder.Box("Windows", root, Vector3.zero, Vector3.one, Placeholder.Glow(palette.windowLights[0]));
-                    segment.buildings.Add(building);
-                }
-            }
-
-            return segment;
-        }
-
-        void Randomize(Segment segment)
-        {
-            foreach (var building in segment.buildings)
-            {
-                // Às vezes deixa um vão entre os prédios.
-                bool present = random.NextDouble() > 0.15;
-                building.body.gameObject.SetActive(present);
-                if (!present)
-                {
-                    foreach (var band in building.bands)
-                        band.gameObject.SetActive(false);
-                    continue;
-                }
-
-                float width = Range(6f, 11f);   // eixo x (afastando da estrada)
-                float depth = Range(8f, 11.5f); // eixo z (ao longo da estrada)
-                float height = Range(8f, 42f);
-                float gap = Range(2.5f, 6f);
-                float centerX = building.side * (RoadHalfWidth + 2f + gap + width / 2f);
-
-                building.body.localPosition = new Vector3(centerX, height / 2f, building.slotZ);
-                building.body.localScale = new Vector3(width, height, depth);
-                Placeholder.SetMaterial(building.body, Placeholder.Lit(Pick(palette.buildings)));
-
-                // Faixas de janelas acesas na fachada virada para a estrada.
-                float facadeX = centerX - building.side * (width / 2f + 0.05f);
-                int bandCount = random.Next(0, WindowBandsPerBuilding + 1);
-                var bandMaterial = Placeholder.Glow(Pick(palette.windowLights), 1.8f);
-                for (int b = 0; b < building.bands.Length; b++)
-                {
-                    var band = building.bands[b];
-                    bool active = b < bandCount && height > 10f;
-                    band.gameObject.SetActive(active);
-                    if (!active)
-                        continue;
-
-                    float y = Mathf.Lerp(3f, height - 2f, (b + 1f) / (bandCount + 1f));
-                    band.localPosition = new Vector3(facadeX, y, building.slotZ);
-                    band.localScale = new Vector3(0.1f, 0.5f, depth * 0.8f);
-                    Placeholder.SetMaterial(band, bandMaterial);
-                }
+                var edges = glow.Get(road.edges, 1.2f, road.paintDayLevel);
+                foreach (float side in new[] { -1f, 1f })
+                    Placeholder.Box("Edge", root, new Vector3(side * EdgeX, 0.01f, half), new Vector3(0.15f, 0.02f, SegmentLength), edges);
             }
         }
-
-        float Range(float min, float max) => min + (float)random.NextDouble() * (max - min);
-
-        T Pick<T>(T[] items) => items[random.Next(items.Length)];
     }
 }
