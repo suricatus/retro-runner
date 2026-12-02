@@ -1,11 +1,15 @@
 using NUnit.Framework;
 using RetroRunner.Driving;
+using RetroRunner.Progression;
 
 namespace RetroRunner.Tests
 {
     public class SpeedModelTests
     {
         const double Dt = 1.0 / 60.0;
+
+        static CarStats Sporty => CarCatalog.Starter(CarArchetype.Sporty).Stats;
+        static CarStats Heavy => CarCatalog.Starter(CarArchetype.Heavy).Stats;
 
         static void Run(SpeedModel model, double keysPerSecond, double seconds)
         {
@@ -17,7 +21,7 @@ namespace RetroRunner.Tests
         [Test]
         public void StartsAndStaysAtCruiseWithoutTyping()
         {
-            var car = CarPresets.Sporty;
+            var car = Sporty;
             var model = new SpeedModel(car, BoostSettings.Disabled);
             Run(model, 0, 30);
             Assert.AreEqual(car.cruiseSpeedKmh, model.SpeedKmh, 1e-6);
@@ -26,25 +30,27 @@ namespace RetroRunner.Tests
         [Test]
         public void FastTypingReachesTopSpeed()
         {
-            foreach (var car in CarPresets.Starters)
+            foreach (var definition in CarCatalog.Cars)
             {
+                var car = definition.Stats;
                 var model = new SpeedModel(car, BoostSettings.Disabled);
                 Run(model, 20, 30);
-                Assert.AreEqual(car.topSpeedKmh, model.SpeedKmh, 1e-6, car.displayName);
+                Assert.AreEqual(car.topSpeedKmh, model.SpeedKmh, 1e-6, car.id);
             }
         }
 
         [Test]
         public void TargetSpeedGrowsWithTypingRate()
         {
-            foreach (var car in CarPresets.Starters)
+            foreach (var definition in CarCatalog.Cars)
             {
+                var car = definition.Stats;
                 double previous = SpeedModel.ComputeTargetSpeed(car, 0);
                 for (double kps = 0.5; kps <= 12; kps += 0.5)
                 {
                     double target = SpeedModel.ComputeTargetSpeed(car, kps);
-                    Assert.GreaterOrEqual(target, previous, car.displayName);
-                    Assert.LessOrEqual(target, car.topSpeedKmh, car.displayName);
+                    Assert.GreaterOrEqual(target, previous, car.id);
+                    Assert.LessOrEqual(target, car.topSpeedKmh, car.id);
                     previous = target;
                 }
             }
@@ -53,7 +59,7 @@ namespace RetroRunner.Tests
         [Test]
         public void SlowsBackToCruiseWhenTypingStops()
         {
-            var car = CarPresets.Sporty;
+            var car = Sporty;
             var model = new SpeedModel(car, BoostSettings.Disabled);
             Run(model, 10, 10);
             Run(model, 0, 30);
@@ -63,21 +69,21 @@ namespace RetroRunner.Tests
         [Test]
         public void HeavyCarKeepsSpeedLongerThanSportyCar()
         {
-            var sporty = new SpeedModel(CarPresets.Sporty, BoostSettings.Disabled);
-            var heavy = new SpeedModel(CarPresets.Heavy, BoostSettings.Disabled);
+            var sporty = new SpeedModel(Sporty, BoostSettings.Disabled);
+            var heavy = new SpeedModel(Heavy, BoostSettings.Disabled);
             Run(sporty, 20, 20);
             Run(heavy, 20, 20);
             Run(sporty, 0, 3);
             Run(heavy, 0, 3);
-            double sportyLost = CarPresets.Sporty.topSpeedKmh - sporty.SpeedKmh;
-            double heavyLost = CarPresets.Heavy.topSpeedKmh - heavy.SpeedKmh;
+            double sportyLost = sporty.Car.topSpeedKmh - sporty.SpeedKmh;
+            double heavyLost = heavy.Car.topSpeedKmh - heavy.SpeedKmh;
             Assert.Less(heavyLost, sportyLost);
         }
 
         [Test]
         public void DistanceAndPointsFollowSpeed()
         {
-            var car = CarPresets.Sporty;
+            var car = Sporty;
             car.cruiseSpeedKmh = 60;
             car.pointsPerKm = 10;
             var model = new SpeedModel(car, BoostSettings.Disabled);
@@ -87,10 +93,26 @@ namespace RetroRunner.Tests
         }
 
         [Test]
+        public void TickReturnsWhatWasAdded()
+        {
+            var model = new SpeedModel(Sporty, BoostSettings.Disabled);
+            double km = 0, points = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                var step = model.Tick(5, Dt);
+                km += step.Km;
+                points += step.Points;
+            }
+            Assert.AreEqual(model.DistanceKm, km, 1e-9);
+            Assert.AreEqual(model.Points, points, 1e-9);
+            Assert.AreEqual(0, model.Tick(5, 0).Km);
+        }
+
+        [Test]
         public void SustainedTypingTriggersBoostThatEnds()
         {
             var boost = BoostSettings.Default;
-            var car = CarPresets.Sporty;
+            var car = Sporty;
             var model = new SpeedModel(car, boost);
 
             Run(model, boost.thresholdKeysPerSecond + 2, boost.secondsToCharge + 0.5);
@@ -107,7 +129,7 @@ namespace RetroRunner.Tests
         public void BoostChargeDrainsWhenTypingSlows()
         {
             var boost = BoostSettings.Default;
-            var model = new SpeedModel(CarPresets.Sporty, boost);
+            var model = new SpeedModel(Sporty, boost);
             Run(model, boost.thresholdKeysPerSecond + 1, boost.secondsToCharge * 0.5);
             double charged = model.BoostCharge01;
             Run(model, 0, 2);
@@ -118,11 +140,11 @@ namespace RetroRunner.Tests
         [Test]
         public void ChangingCarKeepsTotals()
         {
-            var model = new SpeedModel(CarPresets.Sporty, BoostSettings.Disabled);
+            var model = new SpeedModel(Sporty, BoostSettings.Disabled);
             Run(model, 5, 30);
             double distance = model.DistanceKm;
             double points = model.Points;
-            model.SetCar(CarPresets.Heavy);
+            model.SetCar(Heavy);
             Assert.AreEqual(distance, model.DistanceKm, 1e-9);
             Assert.AreEqual(points, model.Points, 1e-9);
         }

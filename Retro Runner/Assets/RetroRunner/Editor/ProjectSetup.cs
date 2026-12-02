@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace RetroRunner.Editor
@@ -9,12 +10,21 @@ namespace RetroRunner.Editor
     /// </summary>
     public static class ProjectSetup
     {
+        public const string CompanyName = "Suricatus Games";
+        public const string ProductName = "Retro Runner";
+        public const string ApplicationId = "com.SuricatusGames.RetroRunner";
         public const int WindowWidth = 640;
         public const int WindowHeight = 400;
 
         [MenuItem("Retro Runner/Aplicar configurações do projeto")]
         public static void Apply()
         {
+            // A empresa e o produto definem a pasta do save:
+            // %USERPROFILE%\AppData\LocalLow\Suricatus Games\Retro Runner
+            PlayerSettings.companyName = CompanyName;
+            PlayerSettings.productName = ProductName;
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, ApplicationId);
+
             // Continua rodando (e contando teclas) quando a pessoa está em outro programa.
             PlayerSettings.runInBackground = true;
 
@@ -29,8 +39,8 @@ namespace RetroRunner.Editor
             PlayerSettings.forceSingleInstance = true;
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[RetroRunner] Configurações do projeto aplicadas: rodar em segundo plano, janela " +
-                      $"{WindowWidth}x{WindowHeight} redimensionável, instância única.");
+            Debug.Log($"[RetroRunner] Configurações do projeto aplicadas: {CompanyName} / {ProductName}, " +
+                      $"rodar em segundo plano, janela {WindowWidth}x{WindowHeight} redimensionável, instância única.");
         }
     }
 }

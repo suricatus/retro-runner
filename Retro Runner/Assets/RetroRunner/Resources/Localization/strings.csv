@@ -1,0 +1,72 @@
+key,pt-BR,en
+# Formatação
+format.group,.,","
+language.short,PT,EN
+language.name,Português,English
+
+# HUD
+hud.kmh,km/h,km/h
+hud.points,pts,pts
+hud.boost,TURBO!,BOOST!
+hud.focusOnly,Captura global indisponível: contando só as teclas digitadas com o jogo em foco.,Global capture unavailable: only keys typed while the game is focused are counted.
+
+# Menu
+menu.wallet,Carteira,Wallet
+menu.tab.cars,Carros,Cars
+menu.tab.paints,Cores,Colors
+menu.price,{0} pts,{0} pts
+menu.inUse,Em uso,In use
+menu.owned,Comprado,Owned
+menu.factory,De fábrica,Stock
+menu.use,Usar,Use
+menu.buy,Comprar · {0} pts,Buy · {0} pts
+menu.confirm,Confirmar compra?,Confirm purchase?
+menu.missing,Faltam {0} pts,{0} pts to go
+menu.tier,Nível {0},Tier {0}
+menu.pointsPerKm,{0} pontos por km,{0} points per km
+menu.carInUse,Carro em uso: {0},Car in use: {0}
+
+# Atributos
+stat.acceleration,Aceleração,Acceleration
+stat.topSpeed,Máxima,Top speed
+stat.cruise,Cruzeiro,Cruise
+stat.stamina,Fôlego,Stamina
+
+# Tipos de carro
+archetype.sporty,Esportivo,Sporty
+archetype.powerful,Potente,Powerful
+archetype.heavy,Grande porte,Heavy
+archetype.sporty.desc,"Acelera rápido. Rende mais em rajadas curtas, como chat e e-mail.","Quick off the line. Best for short bursts, like chat and email."
+archetype.powerful.desc,"Máxima altíssima, mas demora a chegar. Rende mais digitando sem parar.","Huge top speed, slow to get there. Best for nonstop typing."
+archetype.heavy.desc,Rápido mesmo sem digitar e demora a frear. Rende mais digitando de vez em quando.,Fast even without typing and slow to lose speed. Best for occasional typing.
+
+# Tutorial
+tutorial.title,Escolha seu 1º carro!,Choose your 1st car!
+tutorial.subtitle,Não se preocupe! Você poderá trocar por outros carros conforme acumula pontos ao jogar!,Don't worry! You can switch to other cars as you earn points while playing!
+tutorial.choose,Escolher,Choose
+tutorial.privacy,"O jogo conta quantas teclas você aperta em qualquer programa, nunca quais. Nada sai do seu computador.","The game counts how many keys you press in any app, never which ones. Nothing leaves your computer."
+
+# Carros
+car.spark,Faísca,Spark
+car.bolt,Corisco,Bolt
+car.meteor,Meteoro,Meteor
+car.thunder,Trovão,Thunder
+car.roar,Rugido,Roar
+car.volcano,Vulcão,Volcano
+car.buffalo,Búfalo,Buffalo
+car.mammoth,Mamute,Mammoth
+car.colossus,Colosso,Colossus
+
+# Cores
+paint.white,Branco,White
+paint.graphite,Grafite,Graphite
+paint.red,Vermelho,Red
+paint.orange,Laranja,Orange
+paint.yellow,Amarelo,Yellow
+paint.teal,Azul-petróleo,Teal
+paint.lime,Verde-limão,Lime
+paint.blue,Azul,Blue
+paint.purple,Roxo,Purple
+paint.black,Preto,Black
+paint.pink,Rosa,Pink
+paint.gold,Dourado,Gold

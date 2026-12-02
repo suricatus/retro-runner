@@ -1,0 +1,529 @@
+/* Retro Runner: estilo da interface. Medidas pensadas para a resolução de referência 640x360. */
+
+/* ---------- Base ---------- */
+
+.unity-label {
+    margin: 0;
+    padding: 0;
+    color: rgb(255, 255, 255);
+    font-size: 11px;
+}
+
+.rr-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    color: rgb(255, 255, 255);
+}
+
+.layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.hidden {
+    display: none;
+}
+
+.shadow {
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- Botões ---------- */
+
+.btn {
+    height: 24px;
+    padding: 0 8px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 5px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: rgb(255, 255, 255);
+    background-color: rgba(255, 255, 255, 0.12);
+    transition-duration: 0.08s;
+}
+
+.btn:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn:active {
+    scale: 0.96 0.96;
+}
+
+.btn:disabled {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.btn-buy {
+    background-color: rgb(230, 46, 160);
+}
+
+.btn-buy:hover {
+    background-color: rgb(255, 80, 190);
+}
+
+.btn-confirm {
+    background-color: rgb(255, 140, 30);
+}
+
+.btn-confirm:hover {
+    background-color: rgb(255, 170, 70);
+}
+
+.btn-use {
+    background-color: rgb(24, 150, 180);
+}
+
+.btn-use:hover {
+    background-color: rgb(40, 200, 235);
+}
+
+.btn-small {
+    height: 22px;
+    min-width: 34px;
+    padding: 0 6px;
+    font-size: 10px;
+}
+
+/* ---------- HUD ---------- */
+
+.menu-button {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    width: 30px;
+    height: 30px;
+    padding: 9px 7px;
+    justify-content: space-between;
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: rgba(255, 255, 255, 0.18);
+    background-color: rgba(20, 8, 32, 0.72);
+}
+
+.menu-button:hover {
+    border-color: rgb(51, 230, 255);
+    background-color: rgba(60, 20, 90, 0.9);
+}
+
+.menu-button--open {
+    border-color: rgb(51, 230, 255);
+}
+
+.menu-button__bar {
+    height: 2px;
+    border-radius: 1px;
+    background-color: rgb(255, 255, 255);
+}
+
+.gauge-box {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 120px;
+    align-items: center;
+}
+
+.gauge {
+    width: 112px;
+    height: 112px;
+    align-items: center;
+    justify-content: center;
+}
+
+.gauge-speed {
+    font-size: 32px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.gauge-unit {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.hud-points {
+    margin-top: -8px;
+    font-size: 15px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.boost-track {
+    width: 92px;
+    height: 5px;
+    margin-top: 5px;
+    border-radius: 3px;
+    overflow: hidden;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.boost-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 3px;
+    background-color: rgb(255, 153, 38);
+}
+
+.boost-label {
+    margin-top: 2px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(255, 153, 38);
+}
+
+.hud-warning {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    font-size: 9px;
+    color: rgb(255, 204, 102);
+    -unity-text-align: middle-center;
+}
+
+.hud-debug {
+    position: absolute;
+    left: 8px;
+    bottom: 20px;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---------- Menu ---------- */
+
+.menu {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 312px;
+    padding: 8px;
+    border-right-width: 1px;
+    border-color: rgba(51, 230, 255, 0.35);
+    background-color: rgba(18, 8, 30, 0.92);
+}
+
+.menu-header {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    height: 30px;
+    padding-left: 38px;
+}
+
+.wallet {
+    flex-grow: 1;
+}
+
+.wallet-caption {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.wallet-value {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(255, 210, 31);
+}
+
+.tabs {
+    flex-shrink: 0;
+    flex-direction: row;
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.tab {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 2px;
+    color: rgba(255, 255, 255, 0.7);
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.tab--active {
+    color: rgb(255, 255, 255);
+    border-bottom-width: 2px;
+    border-color: rgb(51, 230, 255);
+    background-color: rgba(51, 230, 255, 0.2);
+}
+
+.grid-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-height: 0;
+}
+
+/* Barra de rolagem fina, sem setas. */
+.grid-scroll .unity-scroller--vertical {
+    width: 6px;
+    min-width: 6px;
+    margin-left: 2px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.grid-scroll .unity-scroller--vertical .unity-scroller__low-button,
+.grid-scroll .unity-scroller--vertical .unity-scroller__high-button {
+    display: none;
+}
+
+.grid-scroll .unity-scroller--vertical .unity-scroller__slider {
+    flex-grow: 1;
+    width: 6px;
+    min-width: 6px;
+    margin: 0;
+}
+
+.grid-scroll .unity-scroller--vertical .unity-base-slider__tracker {
+    left: 0;
+    right: 0;
+    width: auto;
+    margin: 0;
+    border-width: 0;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.grid-scroll .unity-scroller--vertical .unity-base-slider__dragger {
+    left: 0;
+    right: 0;
+    width: auto;
+    margin: 0;
+    border-width: 0;
+    border-radius: 3px;
+    background-color: rgba(51, 230, 255, 0.5);
+}
+
+.grid-scroll .unity-scroller--vertical .unity-base-slider__dragger-border {
+    display: none;
+}
+
+.grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.card {
+    width: 31.3%;
+    height: 76px;
+    margin: 1%;
+    padding: 3px;
+    align-items: center;
+    justify-content: space-between;
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.card:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.card--selected {
+    border-color: rgb(51, 230, 255);
+    background-color: rgba(51, 230, 255, 0.14);
+}
+
+.card--locked {
+    opacity: 0.6;
+}
+
+.card-swatch {
+    width: 100%;
+    height: 36px;
+}
+
+.paint-dot {
+    width: 30px;
+    height: 30px;
+    margin: 3px 0;
+    border-width: 2px;
+    border-radius: 15px;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.card-name {
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.card-status {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.65);
+    -unity-text-align: middle-center;
+}
+
+.status--inuse {
+    color: rgb(51, 230, 255);
+}
+
+.status--owned {
+    color: rgb(139, 224, 31);
+}
+
+.status--price {
+    color: rgb(255, 210, 31);
+}
+
+.details {
+    flex-shrink: 0;
+    height: 104px;
+    margin-top: 6px;
+    padding: 6px;
+    justify-content: space-between;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.details-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.details-sub {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.details-note {
+    font-size: 9px;
+    color: rgb(255, 210, 31);
+}
+
+/* ---------- Barras de atributos ---------- */
+
+.stats {
+    margin-top: 3px;
+}
+
+.stats--grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.stat {
+    flex-direction: row;
+    align-items: center;
+    height: 11px;
+}
+
+.stats--grid .stat {
+    width: 50%;
+    padding-right: 6px;
+}
+
+.stat-label {
+    width: 62px;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.stat-track {
+    flex-grow: 1;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.stat-fill {
+    height: 100%;
+    border-radius: 2px;
+    background-color: rgb(51, 230, 255);
+}
+
+/* ---------- Tutorial ---------- */
+
+.tutorial {
+    padding: 10px;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(10, 4, 20, 0.86);
+}
+
+.tutorial-title {
+    font-size: 22px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 6px rgb(255, 63, 180);
+}
+
+.tutorial-subtitle {
+    max-width: 480px;
+    margin-top: 2px;
+    font-size: 10px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.tutorial-cards {
+    flex-direction: row;
+    margin-top: 10px;
+}
+
+.tutorial-card {
+    width: 178px;
+    margin: 0 5px;
+    padding: 8px;
+    border-width: 1px;
+    border-radius: 8px;
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(36, 18, 56, 0.96);
+}
+
+.tutorial-card:hover {
+    border-color: rgb(51, 230, 255);
+    background-color: rgba(30, 52, 78, 0.96);
+}
+
+.tutorial-swatch {
+    height: 50px;
+    margin-bottom: 4px;
+}
+
+.tutorial-name {
+    font-size: 15px;
+    -unity-font-style: bold;
+}
+
+.tutorial-archetype {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(51, 230, 255);
+}
+
+.tutorial-desc {
+    height: 38px;
+    margin-top: 2px;
+    font-size: 9px;
+    white-space: normal;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.tutorial-choose {
+    margin-top: 6px;
+}
+
+.tutorial-privacy {
+    max-width: 520px;
+    margin-top: 8px;
+    font-size: 9px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    color: rgba(255, 255, 255, 0.55);
+}

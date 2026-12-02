@@ -1,61 +1,88 @@
 using System.Text;
 using RetroRunner.Driving;
+using RetroRunner.Localization;
+using RetroRunner.Progression;
 using RetroRunner.Typing;
 using RetroRunner.UI;
 using RetroRunner.World;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 
 namespace RetroRunner.Game
 {
     /// <summary>
-    /// Liga tudo no protótipo: teclas → ritmo → velocidade → estrada, carro, câmera e HUD.
+    /// Liga tudo: teclas → ritmo → velocidade → pontos na carteira; estrada, carro, câmera,
+    /// interface e save.
     ///
-    /// Teclas de teste (com a janela do jogo em foco):
-    ///   F1 / F2 / F3  trocar entre Esportivo, Potente e Grande porte
-    ///   F4            mostrar/esconder o painel de depuração
+    /// Teclas (com a janela do jogo em foco):
+    ///   Esc  fecha o menu
+    /// Só no Editor e em builds de desenvolvimento:
+    ///   F4   mostra/esconde o painel de depuração
+    ///   F5   troca o idioma
+    ///   F6   +10.000 pontos
     /// </summary>
     public sealed class RetroRunnerGame : MonoBehaviour
     {
         /// <summary>Velocidade em que os efeitos (FOV, tremor, linhas) chegam ao máximo.</summary>
         const double FullEffectsSpeedKmh = 300;
 
-        static readonly Color[] StarterPaints =
-        {
-            new Color(0.9f, 0.12f, 0.2f),  // Esportivo
-            new Color(1f, 0.62f, 0.1f),    // Potente
-            new Color(0.1f, 0.62f, 0.72f), // Grande porte
-        };
+        const float AutosaveIntervalSeconds = 30f;
+        const double DebugPointsGift = 10_000;
 
-        readonly CarStats[] starters = CarPresets.Starters;
-        readonly StringBuilder debug = new StringBuilder(256);
+        readonly StringBuilder debug = new StringBuilder(512);
 
         IKeystrokeSource keystrokes;
         TypingRateMeter meter;
         SpeedModel model;
-        int carIndex;
+
+        SaveStore store;
+        PlayerProgress progress;
+        SaveSource saveSource;
+        float nextAutosave;
 
         EndlessRoad road;
         SpeedStreaks streaks;
-        PlaceholderCar car;
+        CarView carView;
         ChaseCamera chaseCamera;
-        Hud hud;
+        GameUI ui;
+
+        /// <summary>Carro mostrado no tutorial, antes da escolha (o último com o mouse em cima).</summary>
+        CarDefinition tutorialCar;
+
+        /// <summary>Carro e cor que o menu está mostrando (nulo = o carro em uso).</summary>
+        CarDefinition previewCar;
+        PaintDefinition previewPaint;
 
         public SpeedModel Model => model;
         public TypingRateMeter Meter => meter;
+        public PlayerProgress Progress => progress;
+        public GameUI UI => ui;
+        public CarView CarView => carView;
+        public SaveStore Store => store;
         public bool HasGlobalCapture => keystrokes != null && keystrokes.IsGlobal;
+
+        CarDefinition DrivenCar => progress.SelectedCar ?? tutorialCar;
 
         void Awake()
         {
             AppRuntimeSettings.Apply();
 
+            LoadProgress();
+            Loc.SetLanguage(progress.Language);
+
             keystrokes = CreateKeystrokeSource();
             meter = new TypingRateMeter();
-            model = new SpeedModel(starters[carIndex]);
+            tutorialCar = CarCatalog.Starters[0];
+            model = new SpeedModel(DrivenCar.Stats);
 
             var palette = WorldPalette.Dusk;
             SetupEnvironment(palette);
             BuildWorld(palette);
+            BuildUI();
+
+            progress.Changed += OnProgressChanged;
         }
 
         void Update()
@@ -70,10 +97,12 @@ namespace RetroRunner.Game
             }
 
             float dt = Time.deltaTime;
-            HandleDebugKeys();
+            HandleKeys();
 
-            meter.Tick(keystrokes.ConsumeKeystrokes(), dt);
-            model.Tick(meter.KeysPerSecond, dt);
+            int keys = keystrokes.ConsumeKeystrokes();
+            meter.Tick(keys, dt);
+            var step = model.Tick(meter.KeysPerSecond, dt);
+            progress.AddEarnings(step.Km, step.Points, keys, model.SpeedKmh, dt);
 
             float speed01 = Mathf.Clamp01((float)(model.SpeedKmh / FullEffectsSpeedKmh));
             float meters = (float)(model.SpeedKmh / 3.6 * dt);
@@ -81,29 +110,212 @@ namespace RetroRunner.Game
 
             road.Advance(meters);
             streaks.Animate(speed01, boosting, meters);
-            car.Animate(speed01, boosting, dt);
+            carView.Animate(speed01, boosting, dt);
+            chaseCamera.CoveredLeft01 = ui.MenuCoverage01;
             chaseCamera.Animate(speed01, boosting, dt);
 
-            hud.Show(new Hud.Data
+            ui.Menu.Tick();
+            ui.Hud.Show(new HudView.Data
             {
                 speedKmh = model.SpeedKmh,
                 maxSpeedKmh = model.MaxReachableSpeedKmh,
-                points = model.Points,
+                points = progress.WalletPoints,
                 boostCharge01 = model.BoostCharge01,
                 boosting = boosting,
                 boostTimeLeft01 = model.BoostTimeLeft01,
                 globalCapture = keystrokes.IsGlobal,
-                debugText = hud.DebugVisible ? BuildDebugText() : null,
+                debugText = ui.Hud.DebugVisible ? BuildDebugText() : null,
             });
+
+            if (progress.IsDirty && Time.unscaledTime >= nextAutosave)
+                SaveNow();
         }
 
-        void OnApplicationFocus(bool focused) => AppRuntimeSettings.SetFocused(focused);
+        void OnApplicationFocus(bool focused)
+        {
+            AppRuntimeSettings.SetFocused(focused);
+            if (!focused)
+                SaveIfDirty();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused)
+                SaveIfDirty();
+        }
+
+        void OnApplicationQuit() => SaveIfDirty();
 
         void OnDestroy()
         {
+            SaveIfDirty();
+            if (progress != null)
+                progress.Changed -= OnProgressChanged;
             keystrokes?.Dispose();
             keystrokes = null;
         }
+
+        // ---------- Progresso e save ----------
+
+        void LoadProgress()
+        {
+            store = new SaveStore(Application.persistentDataPath);
+            progress = new PlayerProgress(store.Load(out saveSource));
+            nextAutosave = Time.unscaledTime + AutosaveIntervalSeconds;
+        }
+
+        public void SaveNow()
+        {
+            if (store == null || progress == null)
+                return;
+
+            if (store.Save(progress.Data))
+                progress.MarkSaved();
+            nextAutosave = Time.unscaledTime + AutosaveIntervalSeconds;
+        }
+
+        void SaveIfDirty()
+        {
+            if (progress != null && progress.IsDirty)
+                SaveNow();
+        }
+
+        void OnProgressChanged()
+        {
+            Loc.SetLanguage(progress.Language);
+
+            var car = progress.SelectedCar;
+            if (car != null && car.Id != model.Car.id)
+                model.SetCar(car.Stats);
+
+            if (progress.TutorialDone && ui.Tutorial.IsVisible)
+            {
+                ui.Tutorial.Hide();
+                ui.Hud.SetVisible(true);
+                ui.Hud.SetMenuButtonVisible(true);
+            }
+
+            UpdateCarView();
+
+            // Compras e trocas são salvas na hora.
+            SaveNow();
+        }
+
+        // ---------- Interface ----------
+
+        void BuildUI()
+        {
+            EnsureEventSystem();
+            ui = GameUI.Create(progress);
+            ui.Hud.DebugVisible = Application.isEditor || Debug.isDebugBuild;
+
+            ui.Menu.PreviewChanged += OnMenuPreview;
+            ui.Tutorial.CarPreviewed += OnTutorialPreview;
+            ui.Tutorial.CarChosen += OnFirstCarChosen;
+
+            // No tutorial, só a escolha do carro aparece (o HUD volta depois).
+            bool needsTutorial = !progress.TutorialDone;
+            if (needsTutorial)
+                ui.Tutorial.Show();
+            ui.Hud.SetVisible(!needsTutorial);
+            ui.Hud.SetMenuButtonVisible(!needsTutorial);
+        }
+
+        static void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null)
+                return;
+
+            var go = new GameObject("EventSystem");
+            go.AddComponent<EventSystem>();
+            var module = go.AddComponent<InputSystemUIInputModule>();
+            if (module.actionsAsset == null)
+                module.AssignDefaultActions();
+        }
+
+        void OnTutorialPreview(CarDefinition car)
+        {
+            if (progress.TutorialDone)
+                return;
+
+            tutorialCar = car;
+            model.SetCar(car.Stats);
+            UpdateCarView();
+        }
+
+        void OnFirstCarChosen(CarDefinition car) => progress.ChooseFirstCar(car.Id);
+
+        void OnMenuPreview(CarDefinition car, PaintDefinition paint)
+        {
+            previewCar = car;
+            previewPaint = paint;
+            UpdateCarView();
+        }
+
+        void UpdateCarView()
+        {
+            CarDefinition car;
+            PaintDefinition paint;
+            if (previewCar != null)
+            {
+                car = previewCar;
+                paint = previewPaint;
+            }
+            else
+            {
+                car = DrivenCar;
+                paint = progress.SelectedCar != null ? progress.PaintFor(car) : null;
+            }
+
+            paint ??= CarCatalog.FindPaint(car.DefaultPaintId);
+            carView.Show(car, PaintColor.Of(paint));
+        }
+
+        // ---------- Teclas e depuração ----------
+
+        void HandleKeys()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard == null)
+                return;
+
+            if (keyboard.escapeKey.wasPressedThisFrame)
+                ui.Menu.Close();
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (keyboard.f4Key.wasPressedThisFrame)
+                ui.Hud.DebugVisible = !ui.Hud.DebugVisible;
+            if (keyboard.f5Key.wasPressedThisFrame)
+                progress.SetLanguage(Loc.NextLanguage());
+            if (keyboard.f6Key.wasPressedThisFrame)
+                progress.AddPoints(DebugPointsGift);
+#endif
+        }
+
+        string BuildDebugText()
+        {
+            var car = DrivenCar;
+            debug.Clear();
+            debug.Append("Carro: ").Append(Loc.Get(car.NameKey)).Append(" (").Append(Loc.Get(car.ArchetypeKey))
+                .Append(", nível ").Append(car.Tier).Append(")   F4 esconde, F5 idioma, F6 +10.000 pts\n");
+            debug.Append("Ritmo: ").Append(meter.KeysPerSecond.ToString("0.0")).Append(" teclas/s   alvo ")
+                .Append(model.TargetSpeedKmh.ToString("0")).Append(" km/h   turbo ")
+                .Append(model.IsBoosting ? "ATIVO" : (model.BoostCharge01 * 100).ToString("0") + "%").Append('\n');
+            debug.Append("Sessão: ").Append(model.DistanceKm.ToString("0.00")).Append(" km, ")
+                .Append(meter.TotalKeystrokes).Append(" teclas\n");
+            debug.Append("Total: ").Append(Loc.Number(progress.LifetimePoints)).Append(" pts, ")
+                .Append(progress.LifetimeKm.ToString("0.0")).Append(" km, recorde ")
+                .Append(progress.BestSpeedKmh.ToString("0")).Append(" km/h   save: ").Append(saveSource).Append('\n');
+            debug.Append("Captura: ").Append(keystrokes.IsGlobal ? "global (qualquer programa)" : "só com o jogo em foco");
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (keystrokes.IsGlobal)
+                debug.Append(", hook renovado ").Append(WindowsGlobalKeystrokeSource.HookRenewals).Append('x');
+#endif
+            debug.Append("   FPS alvo ").Append(Application.targetFrameRate);
+            return debug.ToString();
+        }
+
+        // ---------- Montagem ----------
 
         static IKeystrokeSource CreateKeystrokeSource()
         {
@@ -118,42 +330,6 @@ namespace RetroRunner.Game
             var focused = new FocusedKeystrokeSource();
             focused.Start();
             return focused;
-        }
-
-        void SetCar(int index)
-        {
-            carIndex = (index + starters.Length) % starters.Length;
-            model.SetCar(starters[carIndex]);
-            car.SetPaint(StarterPaints[carIndex]);
-        }
-
-        void HandleDebugKeys()
-        {
-            var keyboard = Keyboard.current;
-            if (keyboard == null)
-                return;
-
-            if (keyboard.f1Key.wasPressedThisFrame) SetCar(0);
-            if (keyboard.f2Key.wasPressedThisFrame) SetCar(1);
-            if (keyboard.f3Key.wasPressedThisFrame) SetCar(2);
-            if (keyboard.f4Key.wasPressedThisFrame) hud.DebugVisible = !hud.DebugVisible;
-        }
-
-        string BuildDebugText()
-        {
-            debug.Clear();
-            debug.Append("Carro: ").Append(model.Car.displayName).Append("   (F1/F2/F3 troca, F4 esconde)\n");
-            debug.Append("Ritmo: ").Append(meter.KeysPerSecond.ToString("0.0")).Append(" teclas/s   alvo ")
-                .Append(model.TargetSpeedKmh.ToString("0")).Append(" km/h\n");
-            debug.Append("Turbo: ").Append(model.IsBoosting ? "ATIVO" : (model.BoostCharge01 * 100).ToString("0") + "%").Append('\n');
-            debug.Append("Distância: ").Append(model.DistanceKm.ToString("0.00")).Append(" km   teclas: ").Append(meter.TotalKeystrokes).Append('\n');
-            debug.Append("Captura: ").Append(keystrokes.IsGlobal ? "global (qualquer programa)" : "só com o jogo em foco");
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            if (keystrokes.IsGlobal)
-                debug.Append(", hook renovado ").Append(WindowsGlobalKeystrokeSource.HookRenewals).Append('x');
-#endif
-            debug.Append("   FPS alvo ").Append(Application.targetFrameRate);
-            return debug.ToString();
         }
 
         void SetupEnvironment(WorldPalette palette)
@@ -216,13 +392,9 @@ namespace RetroRunner.Game
             streaks.transform.SetParent(worldRoot, false);
             streaks.Build();
 
-            car = new GameObject("Car").AddComponent<PlaceholderCar>();
-            car.transform.SetParent(worldRoot, false);
-            car.Build(StarterPaints[carIndex]);
-
-            hud = new GameObject("HUD").AddComponent<Hud>();
-            hud.Build();
-            hud.DebugVisible = Application.isEditor || Debug.isDebugBuild;
+            carView = new GameObject("Car").AddComponent<CarView>();
+            carView.transform.SetParent(worldRoot, false);
+            UpdateCarView();
         }
     }
 }

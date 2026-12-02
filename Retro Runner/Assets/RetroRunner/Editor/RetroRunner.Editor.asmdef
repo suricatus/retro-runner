@@ -1,7 +1,9 @@
 {
     "name": "RetroRunner.Editor",
     "rootNamespace": "RetroRunner.Editor",
-    "references": [],
+    "references": [
+        "RetroRunner"
+    ],
     "includePlatforms": [
         "Editor"
     ],

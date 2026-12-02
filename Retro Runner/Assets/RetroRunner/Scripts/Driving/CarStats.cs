@@ -3,14 +3,13 @@ using System;
 namespace RetroRunner.Driving
 {
     /// <summary>
-    /// Atributos de direção de um carro. Cada carro premia um jeito de digitar
-    /// (veja <see cref="CarPresets"/>).
+    /// Atributos de direção de um carro. Cada tipo de carro premia um jeito de digitar
+    /// (os valores ficam em RetroRunner.Progression.CarCatalog).
     /// </summary>
     [Serializable]
     public sealed class CarStats
     {
         public string id;
-        public string displayName;
 
         /// <summary>Velocidade sem digitar. O carro nunca fica abaixo dela.</summary>
         public double cruiseSpeedKmh;

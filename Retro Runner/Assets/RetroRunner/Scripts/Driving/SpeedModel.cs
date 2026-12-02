@@ -26,7 +26,10 @@ namespace RetroRunner.Driving
         public CarStats Car { get; private set; }
         public double SpeedKmh { get; private set; }
         public double TargetSpeedKmh { get; private set; }
+        /// <summary>Distância desta sessão.</summary>
         public double DistanceKm { get; private set; }
+
+        /// <summary>Pontos desta sessão.</summary>
         public double Points { get; private set; }
 
         /// <summary>Carga do turbo, de 0 a 1. Fica em 0 enquanto o turbo está ativo.</summary>
@@ -46,17 +49,14 @@ namespace RetroRunner.Driving
             Car = car ?? throw new ArgumentNullException(nameof(car));
         }
 
-        /// <summary>Restaura totais salvos (distância e pontos).</summary>
-        public void RestoreTotals(double distanceKm, double points)
-        {
-            DistanceKm = Math.Max(0, distanceKm);
-            Points = Math.Max(0, points);
-        }
-
-        public void Tick(double keysPerSecond, double deltaSeconds)
+        /// <summary>
+        /// Avança a simulação. Devolve o que foi percorrido e ganho neste passo, para quem
+        /// guarda o progresso somar à carteira.
+        /// </summary>
+        public TickResult Tick(double keysPerSecond, double deltaSeconds)
         {
             if (deltaSeconds <= 0)
-                return;
+                return default;
 
             UpdateBoost(keysPerSecond, deltaSeconds);
 
@@ -68,8 +68,10 @@ namespace RetroRunner.Driving
             SpeedKmh = Math.Max(SpeedKmh, Car.cruiseSpeedKmh);
 
             double km = SpeedKmh * deltaSeconds / 3600.0;
+            double points = km * Car.pointsPerKm;
             DistanceKm += km;
-            Points += km * Car.pointsPerKm;
+            Points += points;
+            return new TickResult(km, points);
         }
 
         /// <summary>Velocidade-alvo sem turbo para um ritmo de digitação.</summary>
@@ -115,5 +117,18 @@ namespace RetroRunner.Driving
         }
 
         static double Clamp01(double value) => value < 0 ? 0 : value > 1 ? 1 : value;
+    }
+
+    /// <summary>Distância e pontos de um passo da simulação.</summary>
+    public readonly struct TickResult
+    {
+        public TickResult(double km, double points)
+        {
+            Km = km;
+            Points = points;
+        }
+
+        public double Km { get; }
+        public double Points { get; }
     }
 }
