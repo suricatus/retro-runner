@@ -19,6 +19,8 @@ namespace RetroRunner.Progression
     ///
     /// <see cref="Changed"/> avisa mudanças de escolha (carro, cor, item, compra, horário,
     /// idioma), não os pontos que entram a cada quadro; a carteira é lida direto por quem mostra.
+    /// As opções (janela e volumes) avisam por <see cref="SettingsChanged"/>, à parte, porque
+    /// mudam muitas vezes seguidas (ex.: arrastando o volume).
     /// </summary>
     public sealed class PlayerProgress
     {
@@ -31,6 +33,9 @@ namespace RetroRunner.Progression
 
         /// <summary>Carro, cor ou item escolhido ou comprado, horário, idioma ou tutorial concluído.</summary>
         public event Action Changed;
+
+        /// <summary>Tamanho ou jeito da janela, ou um volume, mudou.</summary>
+        public event Action SettingsChanged;
 
         /// <summary>Há algo que ainda não foi salvo.</summary>
         public bool IsDirty { get; private set; }
@@ -49,6 +54,39 @@ namespace RetroRunner.Progression
         public double LifetimePoints => data.lifetimePoints;
         public double LifetimeKm => data.lifetimeKm;
         public long LifetimeKeystrokes => data.lifetimeKeystrokes;
+        public double PlaySeconds => data.playSeconds;
+        public long BoostCount => data.boostCount;
+
+        public int OwnedCarCount => data.ownedCars.Count;
+        public int OwnedPaintCount => data.ownedPaints.Count;
+
+        public int WindowScale => data.windowScale;
+        public bool AlwaysOnTop => data.alwaysOnTop;
+        public bool Borderless => data.borderless;
+
+        /// <summary>Volume de 0 a 100.</summary>
+        public int Volume(VolumeChannel channel)
+        {
+            switch (channel)
+            {
+                case VolumeChannel.Engine: return data.volumeEngine;
+                case VolumeChannel.Effects: return data.volumeEffects;
+                default: return data.volumeMaster;
+            }
+        }
+
+        /// <summary>Quantos itens comprados há entre os das vagas dadas (os padrões não contam).</summary>
+        public int OwnedItemCount(ItemSlot[] slots)
+        {
+            int count = 0;
+            foreach (var key in data.ownedItems)
+            {
+                var item = ItemCatalog.Find(key);
+                if (item != null && Array.IndexOf(slots, item.Slot) >= 0)
+                    count++;
+            }
+            return count;
+        }
 
         /// <summary>Carro em uso. Nulo antes do tutorial.</summary>
         public CarDefinition SelectedCar => CarCatalog.FindCar(data.selectedCarId);
@@ -261,6 +299,61 @@ namespace RetroRunner.Progression
             NotifyChanged();
         }
 
+        /// <summary>Tamanho da janela em %; vai para o tamanho permitido mais próximo.</summary>
+        public void SetWindowScale(int percent)
+        {
+            int scale = GameSettings.SnapWindowScale(percent);
+            if (data.windowScale == scale)
+                return;
+
+            data.windowScale = scale;
+            NotifySettingsChanged();
+        }
+
+        public void SetAlwaysOnTop(bool value)
+        {
+            if (data.alwaysOnTop == value)
+                return;
+
+            data.alwaysOnTop = value;
+            NotifySettingsChanged();
+        }
+
+        public void SetBorderless(bool value)
+        {
+            if (data.borderless == value)
+                return;
+
+            data.borderless = value;
+            NotifySettingsChanged();
+        }
+
+        /// <param name="percent">De 0 a 100 (fora disso é limitado).</param>
+        public void SetVolume(VolumeChannel channel, int percent)
+        {
+            percent = GameSettings.ClampVolume(percent);
+            if (Volume(channel) == percent)
+                return;
+
+            switch (channel)
+            {
+                case VolumeChannel.Engine: data.volumeEngine = percent; break;
+                case VolumeChannel.Effects: data.volumeEffects = percent; break;
+                default: data.volumeMaster = percent; break;
+            }
+            NotifySettingsChanged();
+        }
+
+        /// <summary>Conta um turbo ativado (estatística). Ignorado antes do tutorial.</summary>
+        public void RecordBoost()
+        {
+            if (!data.tutorialDone)
+                return;
+
+            data.boostCount++;
+            IsDirty = true;
+        }
+
         /// <summary>
         /// Soma o que foi percorrido e ganho. Ignorado antes do tutorial: os pontos começam a
         /// contar com o primeiro carro escolhido.
@@ -305,6 +398,18 @@ namespace RetroRunner.Progression
         public static SaveData Sanitize(SaveData data)
         {
             data ??= new SaveData();
+
+            // Save de antes das opções (versão 2 ou menor): opções padrão.
+            if (data.version < 3)
+            {
+                data.windowScale = GameSettings.DefaultWindowScale;
+                data.alwaysOnTop = false;
+                data.borderless = false;
+                data.volumeMaster = GameSettings.DefaultVolumeMaster;
+                data.volumeEngine = GameSettings.DefaultVolumeEngine;
+                data.volumeEffects = GameSettings.DefaultVolumeEffects;
+                data.boostCount = 0;
+            }
             data.version = SaveData.CurrentVersion;
 
             data.wallet = NonNegative(data.wallet);
@@ -313,7 +418,13 @@ namespace RetroRunner.Progression
             data.lifetimeKeystrokes = Math.Max(0, data.lifetimeKeystrokes);
             data.bestSpeedKmh = NonNegative(data.bestSpeedKmh);
             data.playSeconds = NonNegative(data.playSeconds);
+            data.boostCount = Math.Max(0, data.boostCount);
             data.language ??= "";
+
+            data.windowScale = GameSettings.SnapWindowScale(data.windowScale);
+            data.volumeMaster = GameSettings.ClampVolume(data.volumeMaster);
+            data.volumeEngine = GameSettings.ClampVolume(data.volumeEngine);
+            data.volumeEffects = GameSettings.ClampVolume(data.volumeEffects);
 
             data.ownedCars = Distinct(data.ownedCars, id => CarCatalog.FindCar(id) != null);
             data.ownedPaints = Distinct(data.ownedPaints, id => CarCatalog.FindPaint(id) != null);
@@ -410,6 +521,12 @@ namespace RetroRunner.Progression
         {
             IsDirty = true;
             Changed?.Invoke();
+        }
+
+        void NotifySettingsChanged()
+        {
+            IsDirty = true;
+            SettingsChanged?.Invoke();
         }
 
         static void AddUnique(List<string> list, string value)

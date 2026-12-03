@@ -10,6 +10,15 @@ namespace RetroRunner.World
     /// </summary>
     public static class Placeholder
     {
+        /// <summary>
+        /// Materiais-modelo em Resources (URP Lit e URP Unlit). Precisam ser arquivos: num build,
+        /// o material padrão dos primitivos é o antigo (Standard) e aparece rosa no URP, e um
+        /// shader pedido só por nome (Shader.Find) não vai para o build.
+        /// Criados pelo menu Retro Runner > Aplicar configurações do projeto.
+        /// </summary>
+        public const string LitMaterialPath = "Materials/PlaceholderLit";
+        public const string UnlitMaterialPath = "Materials/PlaceholderUnlit";
+
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
 
@@ -136,11 +145,15 @@ namespace RetroRunner.World
         {
             if (litBase == null)
             {
-                // O material padrão dos primitivos é o do render pipeline ativo (URP Lit),
-                // que sempre vai para o build.
-                var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                litBase = probe.GetComponent<MeshRenderer>().sharedMaterial;
-                Object.Destroy(probe);
+                litBase = Resources.Load<Material>(LitMaterialPath);
+                if (litBase == null)
+                {
+                    // Sem o modelo, usa o material dos primitivos: certo no Editor, rosa no build.
+                    Debug.LogError($"[RetroRunner] Material Resources/{LitMaterialPath} não encontrado. Use Retro Runner > Aplicar configurações do projeto.");
+                    var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    litBase = probe.GetComponent<MeshRenderer>().sharedMaterial;
+                    Object.Destroy(probe);
+                }
             }
 
             return litBase;
@@ -149,7 +162,10 @@ namespace RetroRunner.World
         static Shader UnlitShader()
         {
             if (unlitShader == null)
-                unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+            {
+                var template = Resources.Load<Material>(UnlitMaterialPath);
+                unlitShader = template != null ? template.shader : Shader.Find("Universal Render Pipeline/Unlit");
+            }
             return unlitShader;
         }
     }

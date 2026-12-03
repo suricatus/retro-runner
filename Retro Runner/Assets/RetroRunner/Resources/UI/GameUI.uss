@@ -544,3 +544,136 @@
     -unity-text-align: middle-center;
     color: rgba(255, 255, 255, 0.55);
 }
+
+/* ---------- Aba Opções ---------- */
+
+.option-row {
+    width: 98%;
+    min-height: 24px;
+    margin: 1px 1%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.option-label {
+    flex-shrink: 1;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.segmented {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+
+.seg {
+    height: 20px;
+    min-width: 34px;
+    margin-left: 3px;
+    padding: 0 6px;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.65);
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.seg:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.seg--active {
+    color: rgb(255, 255, 255);
+    border-bottom-width: 2px;
+    border-color: rgb(51, 230, 255);
+    background-color: rgba(51, 230, 255, 0.22);
+}
+
+.seg--active:hover {
+    background-color: rgba(51, 230, 255, 0.3);
+}
+
+.options-note {
+    width: 98%;
+    margin: 1px 1% 2px 1%;
+    font-size: 9px;
+    white-space: normal;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+/* Controle de volume: trilho fino e bolinha ciano, sem rótulo próprio. */
+/* Rótulo de largura fixa: os três controles de volume começam no mesmo ponto. */
+.option-label--volume {
+    width: 50px;
+    flex-shrink: 0;
+}
+
+.option-slider {
+    flex-grow: 1;
+    margin: 0 4px 0 4px;
+}
+
+.option-slider .unity-base-field__label {
+    display: none;
+}
+
+.option-slider .unity-base-slider__tracker {
+    height: 4px;
+    margin-top: -2px;
+    border-width: 0;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.option-slider .unity-base-slider__dragger {
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    border-width: 0;
+    border-radius: 6px;
+    background-color: rgb(51, 230, 255);
+}
+
+.option-slider .unity-base-slider__dragger-border {
+    display: none;
+}
+
+.option-value {
+    width: 32px;
+    flex-shrink: 0;
+    font-size: 10px;
+    -unity-text-align: middle-right;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.info-row {
+    width: 98%;
+    height: 16px;
+    margin: 0 1%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom-width: 1px;
+    border-color: rgba(255, 255, 255, 0.05);
+}
+
+.info-label {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.info-value {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 255, 255);
+}
+
+.btn-quit {
+    width: 98%;
+    margin: 10px 1% 4px 1%;
+    color: rgb(255, 190, 200);
+    background-color: rgba(255, 60, 90, 0.18);
+}
+
+.btn-quit:hover {
+    background-color: rgba(255, 60, 90, 0.32);
+}

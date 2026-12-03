@@ -31,6 +31,20 @@ namespace RetroRunner.UI
             }
         }
 
+        /// <summary>
+        /// Há algo da interface (botão, menu, tutorial) sob o ponto da tela? Posição do Input
+        /// System: origem no canto inferior esquerdo, em pixels.
+        /// </summary>
+        public bool IsPointerOverUI(Vector2 screenPosition)
+        {
+            var panel = Root?.panel;
+            if (panel == null)
+                return false;
+
+            var flipped = new Vector2(screenPosition.x, Screen.height - screenPosition.y);
+            return panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, flipped)) != null;
+        }
+
         public static GameUI Create(PlayerProgress progress)
         {
             var go = new GameObject("GameUI");

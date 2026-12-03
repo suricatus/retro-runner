@@ -1,7 +1,6 @@
 key,pt-BR,en
 # Formatação
 format.group,.,","
-language.short,PT,EN
 language.name,Português,English
 
 # HUD
@@ -28,6 +27,7 @@ menu.carInUse,Carro em uso: {0},Car in use: {0}
 menu.tab.lights,Luz,Lights
 menu.tab.parts,Acessórios,Parts
 menu.tab.world,Mundo,World
+menu.tab.options,Opções,Options
 menu.free,Grátis,Free
 menu.note.cosmetic,Só visual: não muda a velocidade.,Cosmetic only: doesn't change speed.
 menu.note.world,Vale para todos os carros.,Applies to every car.
@@ -140,3 +140,32 @@ time.auto,Automático,Automatic
 time.day,Dia,Day
 time.dusk,Entardecer,Dusk
 time.night,Noite,Night
+
+# Opções
+options.general,Geral,General
+options.window,Janela,Window
+options.sound,Som,Sound
+options.stats,Estatísticas,Statistics
+options.language,Idioma,Language
+options.size,Tamanho,Size
+options.onTop,Sempre no topo,Always on top
+options.borderless,Sem borda,Borderless
+options.note.drag,Arraste a tela do jogo para mover a janela.,Drag the game view to move the window.
+options.note.editor,"No Editor, as opções de janela só valem no jogo compilado.","In the Editor, window options only apply to the built game."
+options.volume.master,Geral,Master
+options.volume.engine,Motor,Engine
+options.volume.effects,Efeitos,Effects
+options.yes,Sim,On
+options.no,Não,Off
+options.quit,Sair do jogo,Quit game
+stats.distance,Distância percorrida,Distance driven
+stats.points,Pontos ganhos,Points earned
+stats.keys,Teclas contadas,Keys counted
+stats.bestSpeed,Recorde de velocidade,Top speed
+stats.time,Tempo de jogo,Time played
+stats.timeValue,{0} h {1} min,{0} h {1} min
+stats.boosts,Turbos ativados,Boosts triggered
+stats.cars,Carros,Cars
+stats.paints,Cores compradas,Colors bought
+stats.parts,Luzes e acessórios,Lights and parts
+stats.sceneries,Cenários,Sceneries

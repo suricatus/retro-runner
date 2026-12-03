@@ -38,6 +38,14 @@ namespace RetroRunner.UI
         /// <summary>O que mostrar na tela com o item escolhido.</summary>
         public abstract MenuPreview BuildPreview();
 
+        /// <summary>Usa o painel de detalhes e o botão de ação (as abas de compra).</summary>
+        public virtual bool ShowsDetails => true;
+
+        /// <summary>Chamado a cada quadro com a aba aberta.</summary>
+        public virtual void Tick()
+        {
+        }
+
         /// <summary>Tudo como está em uso agora, visto do ângulo dado.</summary>
         protected MenuPreview Current(CameraView view)
         {

@@ -1,4 +1,5 @@
 using System.Text;
+using RetroRunner.Audio;
 using RetroRunner.Driving;
 using RetroRunner.Localization;
 using RetroRunner.Progression;
@@ -14,7 +15,10 @@ namespace RetroRunner.Game
 {
     /// <summary>
     /// Liga tudo: teclas → ritmo → velocidade → pontos na carteira; estrada, cenário, horário,
-    /// carro, câmera, interface e save.
+    /// carro, câmera, som, janela, interface e save.
+    ///
+    /// A janela sempre abre no canto inferior direito, acima da barra de tarefas. Arrastar a
+    /// tela do jogo (fora dos botões) move a janela.
     ///
     /// Teclas (com a janela do jogo em foco):
     ///   Esc  fecha o menu
@@ -29,6 +33,9 @@ namespace RetroRunner.Game
         const double FullEffectsSpeedKmh = 300;
 
         const float AutosaveIntervalSeconds = 30f;
+
+        /// <summary>Depois de mudar uma opção, salva em até 2 s (o volume muda muitas vezes ao arrastar).</summary>
+        const float SettingsSaveDelaySeconds = 2f;
 
         /// <summary>De quanto em quanto tempo o horário automático relê o relógio.</summary>
         const float ClockReadIntervalSeconds = 10f;
@@ -51,6 +58,13 @@ namespace RetroRunner.Game
         ChaseCamera chaseCamera;
         WorldEnvironment environment;
         GameUI ui;
+        GameAudio gameAudio;
+        bool wasBoosting;
+
+        // Opções de janela aplicadas por último (para só mexer na janela quando elas mudam).
+        int appliedWindowScale = -1;
+        bool appliedBorderless;
+        bool appliedOnTop;
 
         // Visual do horário mostrado agora; vai até o alvo aos poucos (troca suave).
         readonly TimeLook look = new TimeLook();
@@ -73,6 +87,7 @@ namespace RetroRunner.Game
         public ChaseCamera ChaseCamera => chaseCamera;
         public TimeLook Look => look;
         public SaveStore Store => store;
+        public GameAudio Audio => gameAudio;
         public bool HasGlobalCapture => keystrokes != null && keystrokes.IsGlobal;
 
         CarDefinition DrivenCar => progress.SelectedCar ?? tutorialCar;
@@ -91,6 +106,8 @@ namespace RetroRunner.Game
 
             SetupEnvironment();
             BuildWorld();
+            gameAudio = GameAudio.Create(transform);
+            ApplyVolumes();
             BuildUI();
 
             // Começa já no horário certo, sem transição.
@@ -99,6 +116,17 @@ namespace RetroRunner.Game
             UpdateWorldLook(0f);
 
             progress.Changed += OnProgressChanged;
+            progress.SettingsChanged += OnSettingsChanged;
+        }
+
+        System.Collections.IEnumerator Start()
+        {
+            // O jogo sempre abre no canto inferior direito, acima da barra de tarefas. Repete
+            // depois de meio segundo porque o Unity ainda pode ajustar a janela logo após abrir.
+            yield return null;
+            ApplyWindow(toPrimaryCorner: true);
+            yield return new WaitForSecondsRealtime(0.5f);
+            ApplyWindow(toPrimaryCorner: true);
         }
 
         void Update()
@@ -114,6 +142,7 @@ namespace RetroRunner.Game
 
             float dt = Time.deltaTime;
             HandleKeys();
+            HandleWindowDrag();
 
             int keys = keystrokes.ConsumeKeystrokes();
             meter.Tick(keys, dt);
@@ -123,6 +152,13 @@ namespace RetroRunner.Game
             float speed01 = Mathf.Clamp01((float)(model.SpeedKmh / FullEffectsSpeedKmh));
             float meters = (float)(model.SpeedKmh / 3.6 * dt);
             bool boosting = model.IsBoosting;
+            if (boosting && !wasBoosting)
+            {
+                progress.RecordBoost();
+                gameAudio.PlayBoost();
+            }
+            wasBoosting = boosting;
+            gameAudio.Tick(speed01, boosting, dt);
 
             road.Advance(meters);
             streaks.Animate(speed01, boosting, meters);
@@ -168,7 +204,10 @@ namespace RetroRunner.Game
         {
             SaveIfDirty();
             if (progress != null)
+            {
                 progress.Changed -= OnProgressChanged;
+                progress.SettingsChanged -= OnSettingsChanged;
+            }
             keystrokes?.Dispose();
             keystrokes = null;
         }
@@ -220,6 +259,57 @@ namespace RetroRunner.Game
             SaveNow();
         }
 
+        // ---------- Opções: janela e som ----------
+
+        void OnSettingsChanged()
+        {
+            ApplyVolumes();
+            if (progress.WindowScale != appliedWindowScale || progress.Borderless != appliedBorderless || progress.AlwaysOnTop != appliedOnTop)
+                ApplyWindow(toPrimaryCorner: false);
+
+            nextAutosave = Mathf.Min(nextAutosave, Time.unscaledTime + SettingsSaveDelaySeconds);
+        }
+
+        void ApplyVolumes()
+            => gameAudio.SetVolumes(progress.Volume(VolumeChannel.Master), progress.Volume(VolumeChannel.Engine), progress.Volume(VolumeChannel.Effects));
+
+        /// <param name="toPrimaryCorner">true ao abrir: canto do monitor principal. false: fica no canto onde está.</param>
+        void ApplyWindow(bool toPrimaryCorner)
+        {
+            appliedWindowScale = progress.WindowScale;
+            appliedBorderless = progress.Borderless;
+            appliedOnTop = progress.AlwaysOnTop;
+            if (DesktopWindow.IsSupported)
+            {
+                bool ok = DesktopWindow.Apply(appliedWindowScale, appliedBorderless, appliedOnTop, toPrimaryCorner);
+                Debug.Log($"[RetroRunner] Janela {(ok ? "ajustada" : "NÃO ajustada")}: {DesktopWindow.LastResult}");
+            }
+        }
+
+        /// <summary>Clicar e arrastar na tela do jogo (fora da interface) move a janela.</summary>
+        void HandleWindowDrag()
+        {
+            if (!DesktopWindow.IsSupported)
+                return;
+
+            var mouse = Mouse.current;
+            if (!DesktopWindow.IsDragging && mouse != null && mouse.leftButton.wasPressedThisFrame
+                && !ui.IsPointerOverUI(mouse.position.ReadValue()))
+                DesktopWindow.BeginDrag();
+
+            DesktopWindow.UpdateDrag();
+        }
+
+        void QuitGame()
+        {
+            SaveIfDirty();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
         // ---------- Interface ----------
 
         void BuildUI()
@@ -229,6 +319,10 @@ namespace RetroRunner.Game
             ui.Hud.DebugVisible = Application.isEditor || Debug.isDebugBuild;
 
             ui.Menu.PreviewChanged += OnMenuPreview;
+            ui.Menu.Clicked += gameAudio.PlayClick;
+            ui.Menu.Purchased += gameAudio.PlayPurchase;
+            ui.Menu.QuitRequested += QuitGame;
+            ui.Hud.MenuClicked += gameAudio.PlayClick;
             ui.Tutorial.CarPreviewed += OnTutorialPreview;
             ui.Tutorial.CarChosen += OnFirstCarChosen;
 
@@ -262,7 +356,11 @@ namespace RetroRunner.Game
             UpdateCarView();
         }
 
-        void OnFirstCarChosen(CarDefinition car) => progress.ChooseFirstCar(car.Id);
+        void OnFirstCarChosen(CarDefinition car)
+        {
+            if (progress.ChooseFirstCar(car.Id))
+                gameAudio.PlayPurchase();
+        }
 
         void OnMenuPreview(MenuPreview preview)
         {

@@ -2,7 +2,7 @@
 
 Jogo idle para PC: um carro anda sozinho por uma estrada infinita e acelera conforme você digita no computador, em qualquer programa. Os quilômetros viram pontos, e os pontos compram carros, cores, luzes, acessórios e cenários.
 
-**Estado atual:** fases 0 a 3 prontas (núcleo, progressão, tutorial, menu, personalização e mundo). Arte provisória em low-poly feita por código.
+**Estado atual:** fases 0 a 4 prontas (núcleo, progressão, tutorial, menu, personalização, mundo, opções, janela, som e estatísticas). Arte e sons provisórios, feitos por código.
 
 ## Decisões
 
@@ -15,12 +15,15 @@ Jogo idle para PC: um carro anda sozinho por uma estrada infinita e acelera conf
 | Ganhos offline | Não há: o carro só anda com o jogo aberto |
 | Acessórios | Só visuais, sem efeito na velocidade |
 | Idiomas | Português (Brasil) e inglês desde o início |
+| Janela | Sempre abre no canto inferior direito do monitor principal, acima da barra de tarefas |
 
 ## Como rodar
 
 1. Abra a pasta `Retro Runner/` no Unity **6000.3.5f2**.
 2. Abra qualquer cena (ex.: `Assets/Scenes/SampleScene`) e aperte **Play**. O jogo se monta sozinho (`GameBootstrap`).
 3. Na primeira vez aparece o tutorial "Escolha seu 1º carro!". Depois disso, digite em qualquer janela e veja o carro acelerar.
+
+Para gerar o jogo: **File > Build Profiles > Windows > Build**, com a cena `Assets/Scenes/SampleScene`. Antes do primeiro build, rode **Retro Runner > Aplicar configurações do projeto** (ver abaixo); sem isso o jogo compilado aparece rosa.
 
 Teclas, com a janela do jogo em foco:
 
@@ -31,9 +34,11 @@ Teclas, com a janela do jogo em foco:
 | F5 | Troca o idioma (idem) |
 | F6 | +10.000 pontos, para testar compras (idem) |
 
+Com o mouse: clicar e arrastar na tela do jogo (fora dos botões) move a janela, com ou sem borda.
+
 Menus do Editor:
 
-- **Retro Runner > Aplicar configurações do projeto**: rodar em segundo plano, janela 640×400 redimensionável, instância única.
+- **Retro Runner > Aplicar configurações do projeto**: rodar em segundo plano, janela 640×400 redimensionável sem tela cheia (Alt+Enter desligado), instância única. Também cria os materiais-modelo em `Resources/Materials` e mantém a névoa linear no build (os dois são criados por código e, sem isso, ficariam de fora do jogo compilado).
 - **Retro Runner > Save > Abrir pasta do save** e **Apagar save (volta ao tutorial)**. O Editor e o jogo compilado usam o mesmo save.
 
 ## Como funciona
@@ -96,15 +101,31 @@ Os valores ficam em `ItemCatalog` e são provisórios.
 
 ### Menu
 
-O botão no canto superior esquerdo abre o painel de personalização, com as abas **Carros**, **Luz**, **Cores**, **Acessórios** e **Mundo** numa grade de 3 colunas. Clicar num cartão mostra o carro, a cor, a peça, o horário ou o cenário na estrada, sem comprar. Comprar pede dois cliques (Comprar → Confirmar compra?). Os botões nunca recebem foco do teclado, então digitar com o jogo em foco não aperta nada sem querer. O botão PT/EN no topo troca o idioma.
+O botão no canto superior esquerdo abre o painel de personalização, com as abas **Carros**, **Luz**, **Cores**, **Acessórios**, **Mundo** e **Opções** numa grade de 3 colunas. Clicar num cartão mostra o carro, a cor, a peça, o horário ou o cenário na estrada, sem comprar. Comprar pede dois cliques (Comprar → Confirmar compra?). Os botões e controles nunca recebem foco do teclado, então digitar com o jogo em foco não aperta nada sem querer.
 
 Com o menu aberto, a câmera vira vitrine e gira em volta do carro conforme a peça escolhida: de três quartos por trás (cor, lanternas, aerofólio, escapamento, neon), de lado (rodas) ou de frente (faróis e grade). Na aba Mundo ela volta para trás do carro, para mostrar a estrada.
 
+### Opções, janela e som
+
+A aba **Opções** vale na hora, sem botão de confirmar:
+
+- **Idioma**: Português ou English.
+- **Janela**:
+  - **Tamanho** 75%, 100%, 125% ou 150% de 640×400, já na escala do Windows (em 150% de escala do Windows, 100% dá 960×600). Se não couber na tela, diminui mantendo a proporção.
+  - **Sempre no topo** e **Sem borda** (padrão: desligados). Sem borda, a janela se move arrastando a tela do jogo e fecha pelo botão **Sair do jogo**.
+- **Som**: volumes Geral (80%), Motor (50%) e Efeitos (80%).
+- **Estatísticas**: distância, pontos ganhos, teclas contadas, recorde de velocidade, tempo de jogo, turbos ativados, e quantos carros, cores, luzes e acessórios e cenários já foram comprados.
+- **Sair do jogo**.
+
+A janela (`DesktopWindow`, só no jogo compilado para Windows) sempre abre no canto inferior direito do monitor principal, encostada na barra de tarefas, mesmo que tenha sido movida antes. Ao mudar o tamanho ou a borda, ela continua com o canto inferior direito onde estava. No Editor as opções de janela ficam salvas, mas não mexem em nada, para não alterar a janela do próprio Editor. O log do jogo (`Player.log`, na pasta do save) registra cada ajuste da janela.
+
+O som (`Scripts/Audio`) é provisório e gerado por código: o motor muda de tom e volume com a velocidade, e há clique nos botões, arpejo na compra e sopro no turbo. O motor é baixo de propósito, porque o jogo fica horas aberto. Um arquivo em `Resources/Audio/` chamado `engine`, `click`, `purchase` ou `boost` substitui o som gerado.
+
 ### Save
 
-- Arquivo `save.json` (JSON legível) na pasta acima. Guarda só totais e escolhas: carteira, carros, cores e itens comprados, carro em uso, cor e peças de cada carro, horário, cenário, idioma, recorde, km, número de teclas e tempo de jogo.
-- Salva na hora ao comprar ou trocar algo, a cada 30 s enquanto joga, ao perder o foco e ao fechar.
-- O save tem versão (hoje 2). Um save da versão 1 abre normalmente: os campos novos ficam com os valores de fábrica.
+- Arquivo `save.json` (JSON legível) na pasta acima. Guarda só totais e escolhas: carteira, carros, cores e itens comprados, carro em uso, cor e peças de cada carro, horário, cenário, idioma, opções, recorde, km, número de teclas, turbos e tempo de jogo.
+- Salva na hora ao comprar ou trocar algo, até 2 s depois de mudar uma opção, a cada 30 s enquanto joga, ao perder o foco e ao fechar.
+- O save tem versão (hoje 3). Saves das versões 1 e 2 abrem normalmente: os campos novos ficam com os valores de fábrica.
 - A gravação passa por um arquivo temporário e mantém o save anterior em `save.bak.json`. Se o principal estiver corrompido, o jogo usa a cópia e guarda o arquivo ruim como `save.corrupt.json`.
 
 ### Idiomas
@@ -119,13 +140,14 @@ Com um prefab, por enquanto só a cor, o neon embaixo e a luz dos faróis aparec
 
 ## Testes
 
-**Window > General > Test Runner > EditMode**: 91 testes de ritmo, velocidade, turbo, equilíbrio do catálogo, progresso e compras de carros, cores e itens, save (inclusive arquivo corrompido e migração da versão 1), ciclo de dia e noite, e textos dos dois idiomas.
+**Window > General > Test Runner > EditMode**: 106 testes de ritmo, velocidade, turbo, equilíbrio do catálogo, progresso e compras de carros, cores e itens, opções, save (inclusive arquivo corrompido e migração das versões 1 e 2), ciclo de dia e noite, sons gerados, arquivos que o build precisa e textos dos dois idiomas.
 
 ## Limitações conhecidas
 
 - Teclas digitadas em programas rodando **como administrador** não são contadas (proteção do Windows).
 - Só Windows por enquanto. No macOS seria preciso outro código e a permissão de Monitoramento de Entrada.
 - No Editor, com "Recompile And Continue Playing", recompilar durante o Play desativa o jogo. Pare e aperte Play de novo.
+- O tamanho da janela foi testado só com a escala do Windows em 100%. Em outras escalas a conta é a mesma (pelo DPI da janela), mas ainda não foi conferida numa tela real.
 
 ## Estrutura
 
@@ -133,21 +155,22 @@ Com um prefab, por enquanto só a cor, o neon embaixo e a luz dos faróis aparec
 Retro Runner/Assets/RetroRunner/
   Scripts/Typing        captura de teclas e medidor de ritmo
   Scripts/Driving       atributos, turbo e modelo de velocidade (C# puro, testável)
-  Scripts/Progression   catálogos de carros, cores e itens, horário, carteira e compras, save
+  Scripts/Progression   catálogos de carros, cores e itens, horário, opções, carteira e compras, save
   Scripts/Localization  tabela de textos e idioma atual
   Scripts/World         estrada, cenários, carro e peças, câmera, céu e dia/noite
-  Scripts/UI            interface em UI Toolkit montada por código (HUD, menu e abas, ícones, tutorial)
-  Scripts/Game          orquestração e configurações de execução
+  Scripts/UI            interface em UI Toolkit montada por código (HUD, menu e abas, opções, ícones, tutorial)
+  Scripts/Audio         sons gerados por código e volumes
+  Scripts/Game          orquestração, janela do Windows e configurações de execução
   Resources/UI          estilo (GameUI.uss) e tema da interface
   Resources/Localization  textos (strings.csv)
   Resources/Shaders     céu (RetroSky.shader)
+  Resources/Materials   materiais-modelo URP das peças provisórias
   Editor                menus de configuração do projeto e do save
   Tests/EditMode        testes
 ```
 
 ## Próximas fases
 
-4. Opções e janela: idioma, escala, sempre no topo, sem borda, volume; áudio e estatísticas.
 5. Lançamento no itch.io: build Windows, página com aviso de privacidade, envio pelo butler.
 
 Depois da primeira versão: arte no Blender e a aba Sala.

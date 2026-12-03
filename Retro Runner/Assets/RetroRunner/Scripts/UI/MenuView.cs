@@ -24,9 +24,9 @@ namespace RetroRunner.UI
 
     /// <summary>
     /// Painel de personalização à esquerda, aberto pelo botão de menu. Abas numa grade de 3
-    /// colunas, como no rascunho: Carros, Luz, Cores / Acessórios, Mundo. Cada aba é uma
-    /// página (<see cref="MenuPage"/>) com cartões; embaixo ficam os detalhes do item escolhido
-    /// e o botão de ação.
+    /// colunas, como no rascunho: Carros, Luz, Cores / Acessórios, Mundo, Opções. Cada aba é
+    /// uma página (<see cref="MenuPage"/>); nas de compra, embaixo ficam os detalhes do item
+    /// escolhido e o botão de ação.
     ///
     /// Clicar num cartão mostra o item na tela (<see cref="PreviewChanged"/>) sem comprar
     /// nada. Comprar pede um segundo clique para confirmar.
@@ -39,8 +39,8 @@ namespace RetroRunner.UI
 
         readonly Label walletCaption;
         readonly Label walletValue;
-        readonly Button languageButton;
         readonly ScrollView scroll;
+        readonly VisualElement details;
         readonly Label detailsTitle;
         readonly Label detailsSub;
         readonly Label detailsNote;
@@ -65,7 +65,6 @@ namespace RetroRunner.UI
             var wallet = UiFactory.Element(header, "wallet");
             walletCaption = UiFactory.Label(wallet, "", "wallet-caption");
             walletValue = UiFactory.Label(wallet, "", "wallet-value");
-            languageButton = UiFactory.Button(header, () => progress.SetLanguage(Loc.NextLanguage()), "btn-small");
 
             var tabs = UiFactory.Element(Root, "tabs");
 
@@ -82,23 +81,25 @@ namespace RetroRunner.UI
             pages.Add(new PaintsPage(this, progress, scroll));
             pages.Add(new ItemsPage(this, progress, scroll, UiText.TabParts, ItemCatalog.PartSlots));
             pages.Add(new WorldPage(this, progress, scroll));
+            pages.Add(new OptionsPage(this, progress, scroll));
             foreach (var p in pages)
             {
                 var target = p;
-                tabButtons.Add(UiFactory.Button(tabs, () => SetPage(target), "tab"));
+                tabButtons.Add(CreateButton(tabs, () => SetPage(target), "tab"));
             }
             page = pages[0];
 
-            var details = UiFactory.Element(Root, "details");
+            details = UiFactory.Element(Root, "details");
             var info = UiFactory.Element(details);
             detailsTitle = UiFactory.Label(info, "", "details-title");
             detailsSub = UiFactory.Label(info, "", "details-sub");
             detailsStats = new StatBars(grid: true);
             info.Add(detailsStats);
             detailsNote = UiFactory.Label(info, "", "details-note");
-            actionButton = UiFactory.Button(details, () => action?.Invoke(), "btn-action");
+            actionButton = CreateButton(details, () => action?.Invoke(), "btn-action");
 
             progress.Changed += OnProgressChanged;
+            progress.SettingsChanged += OnSettingsChanged;
             Localize();
         }
 
@@ -111,6 +112,15 @@ namespace RetroRunner.UI
 
         /// <summary>O que mostrar com o menu aberto. Nulo = voltar ao que está em uso.</summary>
         public event Action<MenuPreview> PreviewChanged;
+
+        /// <summary>Um botão ou cartão foi clicado (para o som de clique).</summary>
+        public event Action Clicked;
+
+        /// <summary>Uma compra deu certo (para o som de compra).</summary>
+        public event Action Purchased;
+
+        /// <summary>O botão "Sair do jogo" foi apertado.</summary>
+        public event Action QuitRequested;
 
         public void Toggle()
         {
@@ -147,14 +157,17 @@ namespace RetroRunner.UI
         /// <summary>Chamado a cada quadro: atualiza o que depende da carteira.</summary>
         public void Tick()
         {
-            if (IsOpen && progress.WalletPoints != shownWallet)
+            if (!IsOpen)
+                return;
+
+            if (progress.WalletPoints != shownWallet)
                 Refresh();
+            page.Tick();
         }
 
         public void Localize()
         {
             walletCaption.text = Loc.Get(UiText.Wallet);
-            languageButton.text = Loc.Get(UiText.LanguageShort);
             for (int i = 0; i < pages.Count; i++)
             {
                 tabButtons[i].text = Loc.Get(pages[i].TabKey);
@@ -165,7 +178,11 @@ namespace RetroRunner.UI
             Refresh();
         }
 
-        public void Dispose() => progress.Changed -= OnProgressChanged;
+        public void Dispose()
+        {
+            progress.Changed -= OnProgressChanged;
+            progress.SettingsChanged -= OnSettingsChanged;
+        }
 
         // ---------- Para as páginas ----------
 
@@ -183,9 +200,23 @@ namespace RetroRunner.UI
             card.root.Add(picture);
             card.name = UiFactory.Label(card.root, "", "card-name");
             card.status = UiFactory.Label(card.root, "", "card-status");
-            card.root.RegisterCallback<ClickEvent>(_ => onClick());
+            card.root.RegisterCallback<ClickEvent>(_ =>
+            {
+                Clicked?.Invoke();
+                onClick();
+            });
             return card;
         }
+
+        /// <summary>Botão que não recebe foco do teclado e faz o som de clique.</summary>
+        internal Button CreateButton(VisualElement parent, Action onClick, params string[] classes)
+            => UiFactory.Button(parent, () =>
+            {
+                Clicked?.Invoke();
+                onClick();
+            }, classes);
+
+        internal void RequestQuit() => QuitRequested?.Invoke();
 
         internal Label CreateSection(VisualElement grid) => UiFactory.Label(grid, "", "grid-section");
 
@@ -243,6 +274,12 @@ namespace RetroRunner.UI
             RaisePreview();
         }
 
+        void OnSettingsChanged()
+        {
+            if (IsOpen)
+                page.Refresh();
+        }
+
         void SetPage(MenuPage newPage)
         {
             if (page == newPage)
@@ -276,6 +313,7 @@ namespace RetroRunner.UI
                 tabButtons[i].EnableInClassList("tab--active", active);
                 UiFactory.SetVisible(pages[i].Grid, active);
             }
+            UiFactory.SetVisible(details, page.ShowsDetails);
 
             page.Refresh();
         }
@@ -293,7 +331,8 @@ namespace RetroRunner.UI
                 SetAction(Loc.Get(UiText.Confirm), "btn-confirm", () =>
                 {
                     confirming = false;
-                    buy();
+                    if (buy() == PurchaseResult.Purchased)
+                        Purchased?.Invoke();
                     Refresh();
                 });
                 return;
